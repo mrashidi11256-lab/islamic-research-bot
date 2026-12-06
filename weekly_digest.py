@@ -1,28 +1,58 @@
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-MODEL = "gemini-3.8-flash"
+MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite"]
+REQUEST_TIMEOUT = 30
+RETRY_DELAY_SECONDS = 5
+TRANSIENT_HTTP_CODES = {429, 503}
 LOG_FILE = "research_log.md"
 SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 TELEGRAM_MAX_LENGTH = 4000
 
 
-def call_gemini(prompt):
+def call_gemini(model, prompt):
     api_key = os.environ["GEMINI_API_KEY"]
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{MODEL}:generateContent?key={api_key}"
+        f"{model}:generateContent?key={api_key}"
     )
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
     req = urllib.request.Request(
         url, data=payload, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     parts = data["candidates"][0]["content"]["parts"]
-    return "".join(part.get("text", "") for part in parts).strip()
+    text = "".join(part.get("text", "") for part in parts).strip()
+    if not text:
+        raise ValueError(f"Empty response from {model}")
+    return text
+
+
+def call_with_fallback(prompt):
+    last_error = None
+    for model in MODELS:
+        for attempt in range(2):
+            try:
+                text = call_gemini(model, prompt)
+                print(f"Generated digest using {model}.")
+                return text
+            except urllib.error.HTTPError as e:
+                last_error = e
+                print(f"  {model} attempt {attempt + 1} failed: HTTP {e.code} {e.reason}")
+                if e.code in TRANSIENT_HTTP_CODES and attempt == 0:
+                    time.sleep(RETRY_DELAY_SECONDS)
+                    continue
+                break
+            except Exception as e:
+                last_error = e
+                print(f"  {model} attempt {attempt + 1} failed: {e}")
+                break
+    raise last_error
 
 
 def get_recent_runs(max_runs=7):
@@ -100,7 +130,7 @@ Format as a numbered list (bold title + 2-sentence explanation). Keep under 450 
 Notes:
 {recent_text}"""
 
-    digest = call_gemini(prompt)
+    digest = call_with_fallback(prompt)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     entry = f"## Weekly Top Picks: {today}\n\n{digest}\n\n---\n\n"
 
