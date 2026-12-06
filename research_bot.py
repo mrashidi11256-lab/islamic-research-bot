@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from google import genai
 
 # --- CONFIGURATION ---
-MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]  # Primary + automatic fallback
+MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
 MAX_REQUESTS_PER_NIGHT = 6
 DELAY_SECONDS = 15
 LOG_FILE = "research_log.md"
