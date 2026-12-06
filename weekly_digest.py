@@ -1,14 +1,14 @@
 import json
 import os
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from google import genai
 
-MODEL = "gemini-4-hydrogen"
+MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]
 LOG_FILE = "research_log.md"
 SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 
-client = genai.Client()
+client = genai.Client(http_options={"timeout": 60000})
 
 def get_recent_runs(max_runs=7):
     if not os.path.exists(LOG_FILE):
@@ -16,8 +16,8 @@ def get_recent_runs(max_runs=7):
     with open(LOG_FILE, "r", encoding="utf-8") as f:
         content = f.read()
     parts = content.split("## Run: ")
-    recent = parts[1:][-max_runs:]
-    return "\n\n".join("## Run: " + p.strip() for p in recent)
+    recent = [p.strip() for p in parts[1:] if p.strip()][-max_runs:]
+    return "\n\n".join("## Run: " + p for p in recent)
 
 def send_telegram(text):
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -28,6 +28,17 @@ def send_telegram(text):
     payload = json.dumps({"chat_id": chat_id, "text": text[:4000]}).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=15)
+
+def generate_digest(prompt):
+    last_error = None
+    for model in MODELS:
+        try:
+            interaction = client.interactions.create(model=model, input=prompt)
+            return interaction.output_text.strip()
+        except Exception as e:
+            last_error = e
+            print(f"{model} failed: {e}")
+    raise last_error
 
 def main():
     recent_text = get_recent_runs(7)
@@ -48,9 +59,8 @@ Format:
 Notes:
 {recent_text}
 """
-    interaction = client.interactions.create(model=MODEL, input=prompt)
-    digest = interaction.output_text.strip()
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    digest = generate_digest(prompt)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     entry = f"## Weekly Top Picks: {today}\n\n{digest}\n\n---\n\n"
 
     old = ""
@@ -58,12 +68,11 @@ Notes:
         with open(SUMMARY_FILE, "r", encoding="utf-8") as f:
             old = f.read()
 
-    # Put newest week at the very top so you don't have to scroll
     with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
         f.write(entry + old)
 
     send_telegram(f"Weekly Islamic Research Top Picks ({today})\n\n{digest}")
-    print("Weekly digest saved.")
+    print("Weekly digest saved and sent.")
 
 if __name__ == "__main__":
     main()
