@@ -6,10 +6,10 @@ import urllib.request
 from datetime import datetime, timezone
 
 # --- CONFIGURATION ---
-MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite"]  # Primary + automatic fallback
+MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
 MAX_REQUESTS_PER_NIGHT = 6
 DELAY_SECONDS = 10
-REQUEST_TIMEOUT = 30
+REQUEST_TIMEOUT = 60
 RETRY_DELAY_SECONDS = 5
 TRANSIENT_HTTP_CODES = {429, 503}
 LOG_FILE = "research_log.md"
@@ -61,6 +61,13 @@ def call_with_fallback(prompt):
                 last_error = e
                 print(f"  {model} attempt {attempt + 1} failed: HTTP {e.code} {e.reason}")
                 if e.code in TRANSIENT_HTTP_CODES and attempt == 0:
+                    time.sleep(RETRY_DELAY_SECONDS)
+                    continue
+                break
+            except (TimeoutError, urllib.error.URLError) as e:
+                last_error = e
+                print(f"  {model} attempt {attempt + 1} failed: {e}")
+                if attempt == 0:
                     time.sleep(RETRY_DELAY_SECONDS)
                     continue
                 break
