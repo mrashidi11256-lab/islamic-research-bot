@@ -2,13 +2,19 @@ import json
 import os
 import urllib.request
 from datetime import datetime, timezone
-from google import genai
 
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]
+MODEL = "gemini-3.8-flash"
 LOG_FILE = "research_log.md"
 SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 
-client = genai.Client(http_options={"timeout": 60000})
+def call_gemini(prompt):
+    api_key = os.environ["GEMINI_API_KEY"]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={api_key}"
+    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 def get_recent_runs(max_runs=7):
     if not os.path.exists(LOG_FILE):
@@ -29,50 +35,30 @@ def send_telegram(text):
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=15)
 
-def generate_digest(prompt):
-    last_error = None
-    for model in MODELS:
-        try:
-            interaction = client.interactions.create(model=model, input=prompt)
-            return interaction.output_text.strip()
-        except Exception as e:
-            last_error = e
-            print(f"{model} failed: {e}")
-    raise last_error
-
 def main():
     recent_text = get_recent_runs(7)
     if not recent_text:
         print("No research_log.md entries yet.")
         return
 
-    prompt = f"""
-Review the past week of automated research notes below for an AI-assisted Islamic research workflow.
+    prompt = f"""Review the past week of automated research notes below for an AI-assisted Islamic research workflow.
 Select ONLY the Top 5 to 7 most practical, non-obvious upgrades worth actually implementing.
 Drop anything generic, repetitive, or low-impact.
-
-Format:
-- Numbered list (1 to 5-7)
-- For each item: a bold title, 2-sentence explanation of what to change, and why it matters.
-- Keep the entire digest under 450 words so it is fast to read on a phone.
+Format as a numbered list (bold title + 2-sentence explanation). Keep under 450 words.
 
 Notes:
-{recent_text}
-"""
-    digest = generate_digest(prompt)
+{recent_text}"""
+
+    digest = call_gemini(prompt)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     entry = f"## Weekly Top Picks: {today}\n\n{digest}\n\n---\n\n"
 
-    old = ""
-    if os.path.exists(SUMMARY_FILE):
-        with open(SUMMARY_FILE, "r", encoding="utf-8") as f:
-            old = f.read()
-
+    old = open(SUMMARY_FILE, "r", encoding="utf-8").read() if os.path.exists(SUMMARY_FILE) else ""
     with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
         f.write(entry + old)
 
     send_telegram(f"Weekly Islamic Research Top Picks ({today})\n\n{digest}")
-    print("Weekly digest saved and sent.")
+    print("Done.")
 
 if __name__ == "__main__":
     main()
