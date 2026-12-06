@@ -1,14 +1,18 @@
+import json
 import os
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
-from google import genai
 
 # --- CONFIGURATION ---
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
+MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite"]  # Primary + automatic fallback
 MAX_REQUESTS_PER_NIGHT = 6
-DELAY_SECONDS = 15
+DELAY_SECONDS = 10
+REQUEST_TIMEOUT = 30
+RETRY_DELAY_SECONDS = 5
+TRANSIENT_HTTP_CODES = {429, 503}
 LOG_FILE = "research_log.md"
-USE_GOOGLE_SEARCH = False
 
 TOPICS = [
     "Arabic RAG & classical text chunking (handling diacritics, footnotes vs matn, Shamela/EPUB indexing)",
@@ -19,7 +23,6 @@ TOPICS = [
     "Structuring a 6-notebook NotebookLM Islamic research system for higher retrieval accuracy",
 ]
 
-client = genai.Client()
 
 def get_previous_headings():
     if not os.path.exists(LOG_FILE):
@@ -28,21 +31,45 @@ def get_previous_headings():
         headings = [line.strip() for line in f if line.startswith("### ")]
     return "\n".join(headings[-40:]) if headings else "None yet."
 
+
+def call_gemini(model, prompt):
+    api_key = os.environ["GEMINI_API_KEY"]
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
+    )
+    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=payload, headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    parts = data["candidates"][0]["content"]["parts"]
+    text = "".join(part.get("text", "") for part in parts).strip()
+    if not text:
+        raise ValueError(f"Empty response from {model}")
+    return text
+
+
 def call_with_fallback(prompt):
     last_error = None
     for model in MODELS:
         for attempt in range(2):
-            kwargs = {"model": model, "input": prompt}
-            if USE_GOOGLE_SEARCH:
-                kwargs["tools"] = [{"type": "google_search"}]
             try:
-                interaction = client.interactions.create(**kwargs)
-                return interaction.output_text.strip(), model
+                return call_gemini(model, prompt), model
+            except urllib.error.HTTPError as e:
+                last_error = e
+                print(f"  {model} attempt {attempt + 1} failed: HTTP {e.code} {e.reason}")
+                if e.code in TRANSIENT_HTTP_CODES and attempt == 0:
+                    time.sleep(RETRY_DELAY_SECONDS)
+                    continue
+                break
             except Exception as e:
                 last_error = e
                 print(f"  {model} attempt {attempt + 1} failed: {e}")
-                time.sleep(10 * (attempt + 1))
+                break
     raise last_error
+
 
 def run_research():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -69,10 +96,16 @@ Provide 1 concrete, non-obvious improvement, prompt rule, or technical method.
 """
         try:
             text, used_model = call_with_fallback(prompt)
+            if not text:
+                print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Empty response from {used_model}; skipping.")
+                continue
             findings.append(text + "\n")
-            first_line = text.splitlines()[0] if text else ""
+            first_line = text.splitlines()[0]
             if first_line.startswith("### "):
-                previous_headings += f"\n{first_line}"
+                if previous_headings == "None yet.":
+                    previous_headings = first_line
+                else:
+                    previous_headings += f"\n{first_line}"
             print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Done ({used_model}): {first_line}")
         except Exception as e:
             print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Stopped early: {e}")
@@ -82,10 +115,14 @@ Provide 1 concrete, non-obvious improvement, prompt rule, or technical method.
             time.sleep(DELAY_SECONDS)
 
     if findings:
+        prefix = ""
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 0:
+            prefix = "\n"
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(f"\n## Run: {today}\n\n" + "\n".join(findings))
+            f.write(f"{prefix}## Run: {today}\n\n" + "\n".join(findings))
     else:
         print("No findings generated; skipping write to research_log.md.")
+
 
 if __name__ == "__main__":
     run_research()

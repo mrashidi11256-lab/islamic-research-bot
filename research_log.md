@@ -1,6 +1,3 @@
-
-## Run: 2026-12-06
-
 ## Run: 2026-12-06
 
 ### Matn-Tahqiq Structural Splitter for Shamela Ingestion

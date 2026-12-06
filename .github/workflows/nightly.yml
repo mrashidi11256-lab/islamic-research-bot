@@ -12,6 +12,7 @@ permissions:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -21,13 +22,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Gemini SDK
-        run: pip install google-genai
-
       - name: Run research script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python research_bot.py
+        run: python -u research_bot.py
 
       - name: Save findings to repo
         run: |
