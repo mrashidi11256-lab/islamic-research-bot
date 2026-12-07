@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 # --- CONFIGURATION ---
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
-MAX_REQUESTS_PER_NIGHT = 6
+MAX_REQUESTS_PER_NIGHT = 7
 DELAY_SECONDS = 10
 REQUEST_TIMEOUT = 60
 RETRY_DELAY_SECONDS = 5
@@ -20,7 +20,8 @@ TOPICS = [
     "Workflow design for separating Hanbali mu'tamad positions from contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee)",
     "Hadith verification (takhrij) and verbatim Arabic quote-checking protocols for AI tools",
     "Scholarly talab al-'ilm methodology translated into concrete AI verification checks",
-    "Structuring a 6-notebook NotebookLM Islamic research system for higher retrieval accuracy",
+    "Structuring a 7-notebook NotebookLM Islamic research system (554 primary EPUB sources, including Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
+    "Athari refutation methodology (al-radd), classical kutub al-rudud verification & digital vs. print pagination tracking, enforcing istifsal before takfir and anti-strawmanning rules, and cross-notebook RAG retrieval across Notebook 07 + Notebooks 01–06",
 ]
 
 
@@ -79,14 +80,20 @@ def call_with_fallback(prompt):
 
 
 def run_research():
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now = datetime.now(timezone.utc)
+    today = now.strftime("%Y-%m-%d")
+    day_offset = now.toordinal()
     findings = []
     previous_headings = get_previous_headings()
 
     for i in range(MAX_REQUESTS_PER_NIGHT):
-        topic = TOPICS[i % len(TOPICS)]
+        topic = TOPICS[(day_offset + i) % len(TOPICS)]
         prompt = f"""
 You are upgrading an AI-assisted Islamic research workflow grounded in the Qur'an, authentic Sunnah (verified via dorar.net), Athari aqeedah, classical Hanbali fiqh, and fatwas from Ibn Baz, Ibn Uthaymeen, al-Fawzan, and the Permanent Committee.
+
+System architecture context:
+- 7-notebook NotebookLM corpus (554 total primary .epub sources), including Notebook 07: "07 — Refutations, Sects & Religions" (63 EPUBs / 49 vetted classical & contemporary Athari refutation works covering Christianity, Judaism, Shi'a/Rafidah, Hadith rejectors, Jahmiyyah, Mu'tazilah, Ash'aris, Khawarij/Ibadiyyah, Sufism/grave-worship, Batiniyyah, Qadariyyah, plus sects/ideologies encyclopedias).
+- Active skills: basic-islam, advanced-islam, and radd-islam (strict Athari/Hanbali zero-improvisation retrieval).
 
 Topic for this run: {topic}
 
