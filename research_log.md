@@ -116,3 +116,76 @@ Configure the 6 NotebookLM workspaces into 5 strictly isolated primary repositor
 
 **Failure Mode Prevented:**
 Eliminates vector space dilution and cross-era epistemic pollution. NotebookLM natively flattens retrieved chunks across loaded files; this siloing prevents the model from anachronistically attributing a contemporary *ikhtiyār* (e.g., from Ibn ʿUthaymīn in NB 5) as the classical *muʿtamad* of al-Buhūtī (in NB 4), or contaminating Atharī creed deductions with fiqhi rukhṣah methodologies.
+
+## Run: 2026-12-08
+
+### Shared-Matn Commentary Quarantine Rule
+
+Add this copy-paste constraint to your `basic-islam` and `advanced-islam` system prompts:
+
+> **Source-Eligibility Rule:** Never use contemporary commentaries on Hanbali texts (such as Ibn Uthaymeen’s *Al-Sharh al-Mumti'* or al-Fawzan’s commentaries) to establish the Hanbali *mu'tamad*. Extract the *mu'tamad* exclusively from classical *muta'akhkhir* Hanbali references (e.g., *Al-Iqna'*, *Muntaha al-Iradat*, *Kashshaf al-Qina'*, *Sharh Muntaha al-Iradat*, and *Al-Rawd al-Murbi'*). Classify all contemporary *shuruh* strictly under the contemporary fatwa/*tarjih* layer, even when they quote a classical Hanbali *matn*.
+
+**Failure Mode Prevented:**
+In a NotebookLM corpus, contemporary *shuruh* on *Zad al-Mustaqni'* place the classical *matn* in the same chunk as the modern scholar's independent *tarjih*—where Ibn Uthaymeen or al-Fawzan frequently depart from the school based on their reading of the *dalil*. Without quarantining these commentaries to the fatwa layer, RAG retrieval routinely conflates a contemporary scholar’s *ikhtiyar* (or isolated *matn* phrasing that differs from *Al-Muntaha*) with the settled *mu'tamad* of the late Hanbali madhhab.
+
+### Rasm-Normalized Substring Gate Against Autocomplete Drift
+
+**Technique:** Mandate that all Arabic *matn* and classical quotes be wrapped in `<verbatim_ar src="[source_id]">` tags and checked by a deterministic pre-output gate before rendering. The gate applies *rasm* normalization to both the emitted quote and the raw retrieved `dorar.net` or NotebookLM chunk: stripping *tashkīl* and *tatwīl*, and normalizing *alif/hamzah* (`أ/إ/آ` → `ا`), *alif maqṣūrah* (`ى` → `ي`), and *tāʾ marbūṭah* (`ة` → `ه`). The normalized quote must pass a 100% contiguous substring match against the retrieved source chunk. Any mismatch rejects the quote or forces an explicit label: `[Cited bi-l-maʿnā — exact verbatim lafẓ not verified in retrieved chunk]`.
+
+**Failure Mode Prevented:** Eliminates **parametric autocomplete drift**. When classical Hanbali works or Notebook 07 refutation texts cite a hadith partially or *bi-l-maʿnā*, LLMs routinely "complete" familiar Arabic wording from pre-training memory—silently injecting words from another *riwāyah*, dropping restrictive clauses, or emitting hybrid *mutūn* falsely attributed to the verified `dorar.net` grading or EPUB source.
+
+### Ṣīghat at-Tamrīḍ Attribution Demotion Rule
+
+**Technique:**
+Implement a pre-synthesis verification filter that scans extracted scholarly citations for passive or non-assertive attribution markers (*ṣīghat al-tamrīḍ*: e.g., "رُوِيَ عَنْهُ", "قِيلَ", "نُقِلَ", "يُذْكَرُ"). When detected, the engine must:
+1. Append an internal tag: `EPISTEMIC_STATUS: WEAK_REPORT`.
+2. Block the claim from being asserted as the scholar's definitive position (*qawl* or *ikhtiyār*).
+3. Require corroboration via an explicit assertive phrase (*ṣīghat al-jazm*: e.g., "نَصَّ عَلَيْهِ", "قَالَ", "اخْتَارَهُ", "أَفْتَى بِهِ") from an independent primary-source chunk within the corpus before rendering a final ruling.
+
+**Failure Mode Prevented:**
+Stops the AI from conflating exploratory marginalia, disputed attributions, or explicitly weakened historical transmissions (*riwāyāt da‘īfah* relayed by commentators using passive syntax) with the verified, settled verdicts of Imam Ahmad, Ibn Taymiyyah, or modern committee fatwas.
+
+### Opponent-Shubhah Polarity Inversion Gate for Refutation Corpora
+
+**Technique:**
+Inject a strict discourse-polarity rule into the prompt layer when querying Notebook 07:
+
+```text
+[Rule: Refutation Polarity Filter]
+Before extracting any doctrinal claim from Notebook 07 sources, inspect the immediate contextual boundaries (±150 tokens) for adversarial framing markers:
+- Adversarial markers: "فإن قيل" (if it is said), "زعموا" (they claimed), "احتجوا بـ" (they argued with), "قال أهل البدع/الخصم" (the opponent said).
+- Authorial resolution markers: "والجواب" (the response), "بل الصواب" (rather, the truth is), "فيقال لهم" (it is said to them).
+
+If a target proposition sits within an adversarial frame without transitioning through a resolution marker, classify it as a cited *shubhah* (heretical counter-argument) and strictly prohibit attributing that stance to the author as *taqrīr* (doctrinal affirmation).
+```
+
+**Failure Mode It Prevents:**
+NotebookLM retrieves dialectical refutations (e.g., Ibn Taymiyyah quoting al-Rāzī, or al-Dārimī quoting al-Marīsī) based on semantic density. Without this gate, the AI routinely inverts the author's creed, extracting the cited Mu'tazili, Ash'ari, or Jahmi premise as if it were the Athari author's own theological conclusion.
+
+### Lāzim-al-Qawl & Istifṣāl Pre-Ḥukm Gate
+
+**Copy-Paste Rule (for `radd-islam`):**
+> Before issuing any refutation or ruling (*ḥukm*) retrieved from Notebook 07:
+> 1. **Separate *Ṣarīḥ* from *Lāzim*:** Tag each attributed opponent position as either `[EXPLICIT_MADHHAB]` (explicitly affirmed by the sect/author) or `[LĀZIM_AL-QAWL]` (a logical entailment argued by the Athari refuter). Never present a *lāzim* as the opponent's explicit creed unless the source proves they accept that consequence.
+> 2. **Enforce *Istifṣāl* on *Alfāẓ Mujmalah*:** Whenever an opponent uses equivocal terms (e.g., *jism*, *jihah*, *ḥayyiz*), unpack the valid and invalid meanings separately before affirming or negating.
+> 3. **Gate *Takfīr* via Notebooks 01–06:** Distinguish *takfīr al-qawl/al-nawʿ* (ruling on a statement/act in the abstract) from *takfīr al-muʿayyan* (ruling on a specific person, requiring *iqāmat al-ḥujjah* and verifying *shurūṭ* and *mawāniʿ* from your fatwa/ʿaqīdah notebooks).
+
+**Failure Mode Prevented:**
+Prevents strawmanning opponents by converting an Athari scholar's *ilzām* into a false doctrinal attribution, blocks blanket rejections of ambiguous terms (*alfāẓ mujmalah*), and stops premature *takfīr al-muʿayyan* triggered by decontextualized polemical excerpts in Notebook 07.
+
+### Hierarchical Bāb-Breadcrumb Injection for Classical EPUB Chunking
+
+**Technique:** Before uploading Shamela-sourced EPUBs to NotebookLM, run an `ebooklib`/`BeautifulSoup` preprocessing pass over each XHTML spine file. Maintain a rolling heading stack (`<h1>` Kitāb → `<h2>` Bāb → `<h3>` Faṣl/Mas'alah) alongside the most recent volume/page marker. Inject a compact bracketed anchor—formatted as `[Kitāb > Bāb > Faṣl | Vol:Page]`—every ~350 words at paragraph boundaries. Simultaneously strip decorative *taṭwīl* (`U+0640`) to prevent token fragmentation, unify presentation-form Arabic ligatures, and keep *shaddah* intact so passive/causative verb forms remain distinct in retrieval.
+
+**Failure Mode Prevented:** Eliminates **Contextual Scope Drift** and **Anaphoric Orphanage** across RAG chunks. Classical Hanbali fiqh manuals and fatwa compilations routinely state rulings using bare pronouns, ellipses, or exceptions whose governing subject sits pages earlier in the *Bāb* title. When NotebookLM chunks long EPUBs blindly, orphaned paragraphs lose their legal qualifier—causing the model to misapply a chapter-specific condition, dispensation, or narrated *ikhtilāf* as an unrestricted general ruling.
+
+### Zero-Completion Citation Lock for Reflowable EPUBs
+
+Reflowable EPUBs frequently strip print pagination and omit hadith numbers, triggering a specific LLM failure mode: **citation autocompletion**, where the model retrieves a genuine passage from NotebookLM and grafts memorized volume/page numbers or assumed gradings onto it.
+
+**Copy-Paste Prompt Rule (add to `basic-islam`, `advanced-islam`, and `radd-islam`):**
+> **LITERAL-TOKEN CITATION LOCK:** Never extrapolate missing locators or gradings from parametric memory. Every number (`Vol/Page`, `Hadith #`) and grading term (`Sahih`, `Hasan`, `Da'if`) in your response must exist as an explicit token inside the retrieved NotebookLM passage or active `dorar.net` result.
+> - If the EPUB chunk lacks an inline page marker (e.g., `ص:` or `Vol/Page`), output `[EPUB: Unpaginated]`.
+> - If a scholar quotes a narration without an explicit ruling and `dorar.net` was not queried, output `[Grading: Unverified — Query Dorar]`.
+
+**Failure Mode Prevented:** Eliminates hybrid hallucinations—accurate classical text paired with counterfeit volume/page numbers or unverified gradings—and prevents the model from treating a scholar's ungraded *istidlal* (citing a narration as evidence) as an implicit *tashih*.
