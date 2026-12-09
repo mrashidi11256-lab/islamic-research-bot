@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 # --- CONFIGURATION ---
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
-MAX_REQUESTS_PER_NIGHT = 7
+MAX_REQUESTS_PER_NIGHT = 6
 DELAY_SECONDS = 10
 REQUEST_TIMEOUT = 60
 RETRY_DELAY_SECONDS = 5
@@ -20,8 +20,9 @@ TOPICS = [
     "Workflow design for separating Hanbali mu'tamad positions from contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee)",
     "Hadith verification (takhrij) and verbatim Arabic quote-checking protocols for AI tools",
     "Scholarly talab al-'ilm methodology translated into concrete AI verification checks",
-    "Structuring a 7-notebook NotebookLM Islamic research system (554 primary EPUB sources, including Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
-    "Athari refutation methodology (al-radd), classical kutub al-rudud verification & digital vs. print pagination tracking, enforcing istifsal before takfir and anti-strawmanning rules, and cross-notebook RAG retrieval across Notebook 07 + Notebooks 01–06",
+    "Structuring a 7-notebook NotebookLM Islamic research system (554 primary EPUB sources, Notebooks 01–06 plus Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
+    "Auditing opponent quotes, hadith citations, and non-Muslim scripture references in RAG/NotebookLM refutations without hallucination or strawmanning (radd-islam workflow)",
+    "Enforcing istifṣāl (clarifying ambiguous terms before ruling) and preserving academic-specialist caveats when cross-referencing Notebook 07 against primary creed/hadith notebooks (01–06)",
 ]
 
 
