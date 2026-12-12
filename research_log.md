@@ -232,3 +232,114 @@ Implement a validation rule prohibiting the projection of a primary hadith’s r
 
 **Failure Mode Prevented:**
 Eliminates **ruling contamination** (also known as *idrāj* leakage), where an AI cites an authenticated base hadith (e.g., from *Ṣaḥīḥ al-Bukhārī*) but incorporates an anomalous (*shādhah*) or interpolated (*mudrajah*) wording found only in secondary Sunan or Musnads, erroneously stamping the entire hybrid text with the *Ṣaḥīḥ* designation of the core tradition.
+
+## Run: 2026-12-12
+
+### Proxy-Ikhtiyār Lineage Isolation Gate
+
+**Rule:**
+When resolving Hanbali fiqh, forbid the engine from treating contemporary citations of "a narration from Ahmad" (*riwāyah*), "a face in the madhhab" (*wajh*), or the selections (*ikhtiyārāt*) of Ibn Taymiyyah and Ibn al-Qayyim found in modern fatwas (Ibn Bāz, Ibn ‘Uthaymīn, al-Fawzān, Lajnah) as the Hanbali *muʿtamad*. 
+
+Enforce this constraint:
+```markdown
+IF contemporary_source asserts: [fatwa_ruling]
+AND cites: [Riwāyah / Ikhtiyār Ibn Taymiyyah / Dalīl Tarjīḥ]
+THEN tag strictly as: `ikhtiyār_muʿāṣir`
+NEVER map to: `madhhab_muʿtamad` 
+UNLESS corroborated by explicit lexical attribution to terminal settling texts (*Muntahā al-Irādāt*, *al-Iqnāʿ*, or *Ghāyat al-Muntahā*).
+```
+
+**Failure Mode Prevented:**
+Prevents the frequent AI failure of misrepresenting contemporary Salafi tarjīḥ (which regularly adopts minority Hanbali narrations championed by Ibn Taymiyyah) as the official, settled *muʿtamad* position of the Hanbali madhhab.
+
+### Isnad-Matn Typological Hukm-Transmutation Gate
+
+**Rule Implementation:**
+When parsing classical takhrīj outputs (e.g., Ibn Hajar, al-Zayla'ī, al-Albānī, or dorar.net extracts), enforce an immutable lexical boundary between chain-level and text-level judgments:
+
+```text
+IF takhrij_source CONTAINS ("إسناده صحيح" | "إسناده ضعيف" | "إسناده حسن" | "رجاله ثقات")
+THEN:
+  1. Set metadata flag: {scope: "isnad_only", absolute_matn_verdict: null}.
+  2. STRICT PROHIBITION: Never synthesize, paraphrase, or output "الحديث صحيح" or "الحديث ضعيف".
+  3. Emit the ruling solely using the exact retrieved phrase: e.g., "Ruling applies strictly to this isnad: [إسناده ضعيف]".
+```
+
+**Failure Mode Prevented:**
+Eliminates **Hukm-Transmutation Error**, where AI falsely converts an *isnād*-specific ruling into an absolute *matn* ruling. This prevents the AI from erroneously rejecting a matn as "weak" when a muhaddith merely graded a single defective chain (`إسناده ضعيف`) despite existing authentic *mutāba'āt* and *shawāhid*, or prematurely declaring a text unequivocally authentic when the scholar verified the transmitters (`رجاله ثقات` / `إسناده صحيح`) while leaving hidden defects (*'ilal*) or irregularity (*shudhūdh*) unassessed.
+
+### Rujūʿ-Aware Chronological Fatwā Precedence Gate
+
+**Technique:**
+When synthesizing rulings from individual authorities who held shifting opinions across their lifetimes (e.g., Imām Aḥmad’s variant narrations, or contemporary shifts in Ibn Bāz and Ibn ʿUthaymīn), the retrieval pipeline enforces an explicit *Rujūʿ* (retraction) verification step:
+
+```text
+IF Corpus contains an explicit marker of scholarly reversal:
+   ("تراجَعَ عنه", "الرجوع عن هذا القول", "كنتُ أفتي بـ... والآن أرى", "القول الأخير")
+THEN:
+   1. Mask and quarantine the chronologically prior fatwā from the normative hukm slot.
+   2. Route the early position strictly into a dedicated metadata slot: "historical_marju'_anhu".
+   3. Emit the ruling exclusively based on the scholar’s finalized, settled position.
+```
+
+**Failure Mode Prevented:**
+Prevents the AI from treating a scholar’s retracted early position as a co-equal, ongoing *ikhtiyār* or valid alternative ruling. It stops the model from presenting abandoned ijtihād (e.g., Ibn ʿUthaymīn’s earlier fatwās on certain contemporary financial transactions or contractual clauses that he explicitly retracted later in life) as his authentic, final *fatwā*.
+
+### Wāqiʿat al-ʿAyn Universalization Barrier for Fatwā Corpora
+
+**Technique:**  
+Inject this deterministic constraint into queries routed to contemporary fatwā sources (Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, al-Lajnah al-Dāʾimah):
+
+```markdown
+[FATWA_CONTEXT_GATE]
+IF the source text is an istiftāʾ (Q&A fatwā), extract and evaluate the questioner’s specific circumstantial qualifiers (e.g., darūrah, dār al-kufr residency, specific medical diagnosis, marital coercion, ignorance/jahl).
+IF the muftī’s response is conditioned on these individual circumstances:
+1. Tag the output: `[Hukm: Wāqiʿat ʿAyn / Context-Bound]`.
+2. Explicitly output the operative ʿillah/contextual condition.
+3. FORBID extrapolating or phrasing the text as a general normative rule (aṣl kullī) or muʿtamad madhhab ruling.
+ELSE:
+Tag as `[Hukm: Fatwā ʿĀmmah]`.
+```
+
+**Failure Mode Prevented:**  
+Prevents NotebookLM from universalizing situational dispensations (*rukhaṣ*) or case-specific legal determinations (*qaḍāyā al-aʿyān*) into absolute, unrestricted legal rulings across the general fiqh and ʿaqīdah synthesis.
+
+### Ex-Corpus Canonical Drift Barrier for Polemical Excerpts
+
+**Technique:**
+In the `radd-islam` extraction pipeline, when an Athari refutation work (e.g., *Al-Jawāb al-Ṣaḥīḥ*, *Minhāj al-Sunnah*) cites an external target text (Biblical passages, Apocrypha, Shīʿī collections like *al-Kāfī*, or Muʿtazilī treatises), enforce a strict token-level quarantine:
+
+```text
+[POLEMICAL_EXCERPT_RULE]
+IF source_chunk cites non-Sunni or non-Muslim scripture/corpus:
+1. Retain ONLY the exact Arabic phrasing transmitted within the notebook chunk.
+2. HARD PROHIBITION: Do not "correct," harmonize, or complete the quote using pre-trained external canons (e.g., Van Dyck Arabic Bible, standard printed Usūl al-Kāfī).
+3. Append metadata flag: [quoted_as_transmitted_by_author: verbatim]
+4. If the Athari author critiques a translation defect or specific textual variant, isolate that variant without cross-referencing modern standard editions unless explicitly present in Notebook 07.
+```
+
+**Failure Mode Prevented:**
+Prevents the LLM's parametric memory from silently overwriting the polemicist’s historical, manuscript-specific, or translation-variant citation with modern standard editions. This eliminates false "textual misquotation" hallucinations against classical Athari scholars and prevents strawmanning opponents through external retrofits.
+
+### Bipartite Istifṣāl Disjunction Constraint for Muwādaʿāt Kalāmiyyah
+
+**Technique:**
+When cross-referencing Notebook 07 refutations against Notebooks 01–06 on non-scriptural, ambiguous scholastic terms (*alfāẓ mujmalah/muḥdathah*, e.g., *al-jiha*, *al-jism*, *al-ḥayyiz*, *ḥulūl al-ḥawādith*), inject a deterministic schema lock that strictly forbids binary affirmation (*ithbāt*) or negation (*nafy*). The system must force a two-part resolution:
+1. **Lafẓ Clause:** State *tawaqquf* on the unlegislated term itself (neither affirming nor negating the raw word, as it lacks revelatory origin).
+2. **Maʿnā Clause:** Partition the term into a mandatory bipartite disjunction:
+   - *Al-Maʿnā al-Bāṭil:* The false meaning intended by innovators (and what the texts negate).
+   - *Al-Maʿnā al-Ṣaḥīḥ:* The sound meaning established by the Qur'an and Sunnah (and what the texts affirm).
+
+```json
+"istifsal_lock": {
+  "muhmal_term": "string",
+  "lafz_status": "tawaqquf_muhdath",
+  "fasl_al_khitab": {
+    "affirmative_scriptural_correlate": "string",
+    "negated_philosophical_corruption": "string"
+  }
+}
+```
+
+**Failure Mode Prevented:**
+Prevents the model from misattributing philosophical constructs to primary Athari sources (e.g., claiming Notebooks 01–06 assert Allah is in a *jiha* or unconditionally deny *harakah*) when synthesizing dialectical counter-arguments from Notebook 07.
