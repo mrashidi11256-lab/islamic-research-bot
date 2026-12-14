@@ -1,3 +1,25 @@
+## Weekly Top Picks: 2026-12-14
+
+1. **Matn-Tahqiq Structural Ingestion Splitter**  
+Strip footnote delimiters during source ingestion to separate modern editorial commentary from primary classical text, embedding the clean text while linking footnotes as relational metadata sub-chunks. This prevents retrieval models from attributing modern takhrīj to classical authors and eliminates mid-sentence legal splits across page boundaries.
+
+2. **Hierarchical Bāb-Breadcrumb Chunk Injection**  
+Preprocess classical texts by automatically injecting a rolling structural header (`[Kitāb > Bāb > Faṣl | Vol:Page]`) at 350-word intervals across paragraph boundaries before indexing. This solves anaphoric orphanage, ensuring that retrieved, isolated fiqh rulings retain their chapter-level scope, governing conditions, and dispensations.
+
+3. **Opponent-Shubhah Polarity Inversion Gate**  
+Inspect the ±150 token boundary surrounding retrieved claims in refutation literature for dialectical framing markers (e.g., "فإن قيل" versus "والجواب") before asserting authorial consensus. This prevents semantic search engines from misreading cited heretical premises as the Atharī author's affirmed doctrinal position.
+
+4. **Rasm-Normalized Substring Output Gate**  
+Apply deterministic orthographic normalization—stripping *tashkīl* and *taṭwīl*, and standardizing *hamzāt* and *tāʾ marbūṭah*—to mandate a 100% contiguous match between emitted quotes and raw retrieved chunks. This eliminates parametric autocomplete drift, blocking the model from contaminating classical Arabic citations with memorized, variant wordings.
+
+5. **Adversative Pivot-Marker Boundary for Shurūḥ**  
+Split contemporary legal commentaries into explicit pre-pivot and post-pivot slots using discourse-marker boundaries (e.g., parsing text between `والمذهب` and `لكن الراجح`). This stops generative models from conflating a contemporary scholar's personal preference (*ikhtiyār*) with the official, settled *muʿtamad* of the classical school.
+
+6. **Isnād-Matn Typological Transmutation Lock**  
+Enforce a hard schema boundary restricting chain-specific evaluations (e.g., "إسناده ضعيف" or "رجاله ثقات") from being synthesized into categorical text-level judgments (e.g., "الحديث ضعيف"). This prevents the research pipeline from prematurely rejecting sound texts that possess alternative supporting chains (*shawāhid*) or authenticating texts containing unassessed hidden defects (*'ilal*).
+
+---
+
 ## Weekly Top Picks: 2026-12-06
 
 1. **Matn-Tahqiq Structural Splitter for Shamela Ingestion**
