@@ -343,3 +343,16 @@ When cross-referencing Notebook 07 refutations against Notebooks 01–06 on non-
 
 **Failure Mode Prevented:**
 Prevents the model from misattributing philosophical constructs to primary Athari sources (e.g., claiming Notebooks 01–06 assert Allah is in a *jiha* or unconditionally deny *harakah*) when synthesizing dialectical counter-arguments from Notebook 07.
+
+## Run: 2026-12-14
+
+### Early-Salaf Karāhah Semantic-Shift Gate
+
+**Technique:**
+Inject a deterministic parser rule into the fiqh extraction pipeline:
+Whenever an excerpt is retrieved from Imām Aḥmad, *Kutub al-Masā'il*, or early Atharī musannafāt containing expressions of caution—specifically `أكرهه` (*akrahuhu*), `لا يعجبني` (*lā yuʿjibunī*), or `لا أستحسنه` (*lā astaḥsinuh*)—the LLM is hard-coded from mapping the ruling directly to *Karāhat Tanzīh* (non-sinful dislike). 
+
+The LLM must tag the output: `[Iṣṭilāḥ Mutaqaddim: Muḥtamal lit-Taḥrīm]` and query downstream Hanbali taḥrīr works (*al-Muqniʿ*, *al-Inṣāf*, or *Kashshāf al-Qināʿ*) to determine whether the madhhab settled the *riwāyah* as *Taḥrīm* (prohibition) or *Tanzīh*. If no downstream clarification is retrieved, the LLM must present the raw text without assigning a final taklīfī category.
+
+**Failure Mode Prevented:**
+Prevents modern Uṣūlī semantic drift where LLMs mistake the early Salaf’s cautious phrasing (rooted in Qur’anic piety, where *makrūh* often designated the explicitly forbidden) for the technical post-classical category of *makrūh tanzīhī*, which would erroneously inform users that a prohibited act carries no sin.
