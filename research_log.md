@@ -356,3 +356,81 @@ The LLM must tag the output: `[Iṣṭilāḥ Mutaqaddim: Muḥtamal lit-Taḥr�
 
 **Failure Mode Prevented:**
 Prevents modern Uṣūlī semantic drift where LLMs mistake the early Salaf’s cautious phrasing (rooted in Qur’anic piety, where *makrūh* often designated the explicitly forbidden) for the technical post-classical category of *makrūh tanzīhī*, which would erroneously inform users that a prohibited act carries no sin.
+
+## Run: 2026-12-15
+
+### Sectarian Autonym Disambiguation Gate
+
+**Rule:**
+When querying Notebook 07 (*Refutations, Sects & Religions*) or polemical commentary in Notebooks 01–06, enforce an explicit speaker-verification lock on honorific autonyms:
+```text
+IF a retrieved chunk asserts a doctrine using "Ahl al-Sunnah", "Ahl al-Ḥaqq", "Ahl al-Jamāʿah", or "Ahl al-Tawḥīd wa-l-ʿAdl", 
+VERIFY whether the speaker is:
+(a) The Athari author stating normative doctrine, OR
+(b) An opponent quoted via ḥikāyah (e.g., an Ashʿarī, Muʿtazilī, or Jahmī excerpt claiming the title for their own faction).
+IF (b), tag as [OPPONENT_AUTONYM] and strictly quarantine the asserted doctrine from Athari/Salafi consensus slots.
+```
+
+**Failure Mode Prevented:**
+In classical refutation literature (e.g., *al-Radd ʿalā al-Zanādiqah*, *Darʾ al-Taʿāruḍ*), heresiographical excerpts regularly quote opponents who self-identify as "Ahl al-Sunnah" or claim "ijmāʿ of the believers." Without this gate, vector retrieval matches positive strings like *"Ahl al-Sunnah agree that..."* from within quoted opponent polemics, causing the AI to hallucinate and output Ashʿarī, Muʿtazilī, or Jahmī kalām formulations as authentic Athari orthodoxy.
+
+### Ilzām Dialectical-Citation Freeze Gate
+
+**Technique:**
+When processing text where an Athari author cites an opponent’s corpus for internal dialectical binding (*bāb al-ilzām bi-kutubihim*—e.g., Torah/Gospel passages in *Iẓhār al-Ḥaqq*, Shīʿī narrations from *al-Kāfī* in *Minhāj as-Sunnah*, or Muʿtazilī treatises):
+
+1. **Tag & Isolate:** Mark extracted opponent citations with `[Corpus: Ilzām-External]`.
+2. **Lookup Freeze:** Hard-block the retrieval engine from cross-referencing external Sunni takhrīj databases (e.g., dorar.net) or contemporary standard scripture translations (e.g., Van Dyck, KJV) to "correct," re-versify, or harmonize the quote.
+3. **Preserve As-Transmitted:** Output the reference, numbering, and matn strictly as recorded by the refuting author.
+4. **Isnad Quarantine:** Bar the model from applying Sunni *ʿilm ar-rijāl* judgments to heterodox chains unless the primary Athari author explicitly performs that critique in the chunk.
+
+**Failure Mode Prevented:**
+Prevents "corrective hallucination," where modern RAG pipelines silently alter archaic biblical chapter mappings or sectarian wording to match modern canons, falsely flagging the Athari author as inaccurate, or misapplying Sunni takhrīj rules to heterodox texts cited purely for polemical concession.
+
+### Asymmetric Register Re-Anchoring Gate for Cross-Notebook Istifṣāl
+
+**Technique:**
+When cross-referencing Notebook 07 against primary notebooks (01–06), enforce a unidirectional caveat-inheritance lock. If Notebook 07 yields a dialectical judgment, blanket condemnation, or polemical shorthand involving an ambiguous/un-legislated term (*lafẓ mujmal*, e.g., *jiha*, *ḥayyiz*, *ḥawādith*), the system is strictly prohibited from emitting a definitive ḥukm based on Notebook 07 alone. 
+
+Instead, it must execute an automated re-anchoring query to Notebooks 01–03 (canonical Athari creed/uṣūl) to retrieve the didactic *istifṣāl* breakdown (*in urīda bihi kadhā fa-ḥaqq, wa-in urīda bihi kadhā fa-bāṭil*) and verify individual application caveats (*shurūṭ wa-mawāniʿ*). If the primary notebooks contain an explicit semantic parsing not articulated in Notebook 07’s polemical context, the pipeline forces the synthesis to subordinate Notebook 07's adversarial formulation to Notebook 01–03's didactic *tafṣīl*.
+
+**Failure Mode Prevented:**
+Prevents the model from transmuting contextual polemical denouncements or situational dialectical broadsides from Notebook 07 into crude, universal takfīr/tabdīʿ rulings, which strips away the rigorous scholastic *istifṣāl* and epistemic impediments (*mawāniʿ*) established in authoritative Athari pedagogical manuals.
+
+### Intra-Page Footnote-Separator Purge and Dynamic Re-Anchoring
+
+**Technique:**
+During pre-chunking preprocessing of raw Shamela and classical EPUB exports, intercept intra-page divider strings (e.g., `_{3,}`, `={3,}`, or `[-_]{4,}`) that demarcate bottom-of-page tahqīq/footnotes from the upper matn. Execute a two-pass parser:
+1. Extract bracketed digit markers `[1]`, `(١)` within the upper matn into an anchor index.
+2. Sever the sub-divider footnote block completely from the body token stream. Map each note to its parent chunk as structured metadata (`"tahqiq_notes": {"1": "..."}`) rather than inline text.
+3. Stitch adjacent page matn boundaries across page-break tags (`[الجزء: X، الصفحة: Y]`) prior to applying sliding-window chunking.
+
+**Failure Mode Prevented:**
+Prevents "footnote-bleeding" hallucinations, where terminal editor commentary, biographical notices, or takhrīj footnotes at the foot of Page $N$ are ingested as the direct syntactic and grammatical continuation of the author’s primary matn opening Page $N+1$, which otherwise causes models to misattribute contemporary muḥaqqiq judgments to classical Hanbali a’immah.
+
+### Substring-Strict Locator & Ḥukm Extraction Gate
+
+**Technique:**
+Inject this negative constraint into the system prompt:
+```text
+[LOCATOR & ḤUKM PROTOCOL]
+1. Never emit a volume, page, or hadith number unless the exact digits exist as an unbroken substring inside the retrieved chunk. If the text cites "رواه أحمد" without digits, output only "Musnad Aḥmad [Pagination absent in excerpt]". Never interpolate standard print editions.
+2. Never infer or calculate a hadith grading from the narrator chain or source prestige. Emit a grading ONLY if a named nāqid (e.g., al-Albānī, Ibn Bāz, al-Arna'ūṭ) explicitly issues a literal ḥukm (e.g., "صحيح", "إسناده ضعيف") inside the snippet. 
+3. If takhrīj is present without an explicit grading token from an authority, mandate: "Ḥukm: Not evaluated in excerpt; requires takhrīj verification via Dorar.net."
+```
+
+**Failure Mode Prevented:**
+Stops LLMs from treating volume/page numbers as statistical punctuation (e.g., inventing Dar Ihya or Dar al-Kutub pagination) and prevents "prestige-inferred gradings" where the model assumes unexamined narrations in *Musnad Ahmad*, *al-Bayhaqī*, or *al-Ṭabarānī* are automatically *ḥasan* or *ṣaḥīḥ*.
+
+### Intra-Fatwa Madhhab-Tarjīḥ Decoupling Gate
+
+**Rule:**  
+When ingesting contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Lajnah), implement an intra-document lexical cleavage filter. The parser must split the response into two non-overlapping streams based on syntactical anchors:
+
+1. **Madhhab-Transmission Stream:** Triggered by reporting markers (`والمذهب`, `المشهور عند الأصحاب`, `نص عليه الإمام`). Text governed by these markers is routed strictly to the classical Hanbali candidate pool and must be validated against late authorities (*al-Iqnāʿ*, *al-Muntahā*, *Kashshāf al-Qināʿ*). It is forbidden to attribute these statements as the contemporary scholar’s personal *fatwā*.
+2. **Contemporary Ikhtiyār Stream:** Triggered by decisive preference markers (`والراجح`, `والصواب`, `والذي نفتي به`, `والأظهر`). Text governed by these markers is restricted entirely to the contemporary authority's slot.
+
+Cross-slot inheritance is strictly blocked: an *ikhtiyār* marker nullifies the madhhab classification for that clause, and a madhhab marker strips the contemporary scholar's personal epistemic endorsement.
+
+**Failure Mode Prevented:**  
+Prevents false-synthesis errors where an LLM conflates Ibn Uthaymeen’s or Ibn Baz’s personal *tarjīḥ* (often following Shaykh al-Islām Ibn Taymiyyah) with the official Hanbali *muʿtamad*, or conversely cites the *muʿtamad* text merely quoted for critique as the mufti's active ruling.
