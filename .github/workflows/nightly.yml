@@ -2,8 +2,8 @@ name: Nightly Islamic Research Bot
 
 on:
   schedule:
-    # Runs every night at 01:00 UTC (02:00 AM CET in Belgium)
-    - cron: "0 1 * * *"
+    # Runs every night at 01:17 UTC (02:17 AM CET in Belgium)
+    - cron: "17 1 * * *"
   workflow_dispatch: # Lets you trigger a test run manually anytime
 
 permissions:
@@ -33,4 +33,5 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add research_log.md
           git diff --staged --quiet || git commit -m "Nightly research update"
+          git pull --rebase
           git push

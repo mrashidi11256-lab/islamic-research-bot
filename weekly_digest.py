@@ -1,64 +1,80 @@
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]
+MODEL = "gemini-4-neon"
+MAX_OUTPUT_TOKENS = 2048
 REQUEST_TIMEOUT = 60
+MAX_RETRIES = 3
 RETRY_DELAY_SECONDS = 5
-TRANSIENT_HTTP_CODES = {429, 503}
+TRANSIENT_HTTP_CODES = {429, 500, 503}
 LOG_FILE = "research_log.md"
 SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 TELEGRAM_MAX_LENGTH = 4000
 
 
 def call_gemini(model, prompt):
-    api_key = os.environ["GEMINI_API_KEY"]
+    api_key = os.environ["GEMINI_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is empty")
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={api_key}"
+        f"{model}:generateContent"
     )
-    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    payload = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS},
+        }
+    ).encode("utf-8")
     req = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     parts = data["candidates"][0]["content"]["parts"]
-    text = "".join(part.get("text", "") for part in parts).strip()
+    text = "".join(
+        part.get("text", "") for part in parts if not part.get("thought")
+    ).strip()
     if not text:
         raise ValueError(f"Empty response from {model}")
     return text
 
 
-def call_with_fallback(prompt):
+def call_with_retry(prompt):
     last_error = None
-    for model in MODELS:
-        for attempt in range(2):
-            try:
-                text = call_gemini(model, prompt)
-                print(f"Generated digest using {model}.")
-                return text
-            except urllib.error.HTTPError as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: HTTP {e.code} {e.reason}")
-                if e.code in TRANSIENT_HTTP_CODES and attempt == 0:
-                    time.sleep(RETRY_DELAY_SECONDS)
-                    continue
-                break
-            except (TimeoutError, urllib.error.URLError) as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: {e}")
-                if attempt == 0:
-                    time.sleep(RETRY_DELAY_SECONDS)
-                    continue
-                break
-            except Exception as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: {e}")
-                break
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            text = call_gemini(MODEL, prompt)
+            print(f"Generated digest using {MODEL}.")
+            return text
+        except urllib.error.HTTPError as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
+            if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
+                continue
+            break
+        except (TimeoutError, urllib.error.URLError) as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
+                continue
+            break
+        except Exception as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+            break
     raise last_error
 
 
@@ -109,18 +125,22 @@ def split_telegram_message(text, max_len=TELEGRAM_MAX_LENGTH):
 
 
 def send_telegram(text):
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
-    if not token or not chat_id:
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+    if not token and not chat_id:
         return
+    if not token or not chat_id:
+        raise ValueError("Both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set")
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     for chunk in split_telegram_message(text):
         payload = json.dumps({"chat_id": chat_id, "text": chunk}).encode("utf-8")
         req = urllib.request.Request(
             url, data=payload, headers={"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=15):
-            pass
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8"))
+        if not resp_data.get("ok"):
+            raise RuntimeError(f"Telegram API error: {resp_data}")
 
 
 def main():
@@ -137,7 +157,12 @@ Format as a numbered list (bold title + 2-sentence explanation). Keep under 450 
 Notes:
 {recent_text}"""
 
-    digest = call_with_fallback(prompt)
+    try:
+        digest = call_with_retry(prompt)
+    except Exception as e:
+        print(f"Gemini API error during weekly digest: {e}", file=sys.stderr)
+        sys.exit(1)
+
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     entry = f"## Weekly Top Picks: {today}\n\n{digest}\n\n---\n\n"
 
@@ -148,7 +173,12 @@ Notes:
     with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
         f.write(entry + old)
 
-    send_telegram(f"Weekly Islamic Research Top Picks ({today})\n\n{digest}")
+    try:
+        send_telegram(f"Weekly Islamic Research Top Picks ({today})\n\n{digest}")
+    except Exception as e:
+        print(f"Telegram delivery error: {e}", file=sys.stderr)
+        sys.exit(1)
+
     print("Done.")
 
 

@@ -1,17 +1,20 @@
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
 # --- CONFIGURATION ---
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"]  # Primary + automatic fallback
+MODEL = "gemini-4-hydrogen"
 MAX_REQUESTS_PER_NIGHT = 6
+MAX_OUTPUT_TOKENS = 1024
 DELAY_SECONDS = 10
 REQUEST_TIMEOUT = 60
+MAX_RETRIES = 3
 RETRY_DELAY_SECONDS = 5
-TRANSIENT_HTTP_CODES = {429, 503}
+TRANSIENT_HTTP_CODES = {429, 500, 503}
 LOG_FILE = "research_log.md"
 
 TOPICS = [
@@ -35,48 +38,61 @@ def get_previous_headings():
 
 
 def call_gemini(model, prompt):
-    api_key = os.environ["GEMINI_API_KEY"]
+    api_key = os.environ["GEMINI_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is empty")
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={api_key}"
+        f"{model}:generateContent"
     )
-    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    payload = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS},
+        }
+    ).encode("utf-8")
     req = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     parts = data["candidates"][0]["content"]["parts"]
-    text = "".join(part.get("text", "") for part in parts).strip()
+    text = "".join(
+        part.get("text", "") for part in parts if not part.get("thought")
+    ).strip()
     if not text:
         raise ValueError(f"Empty response from {model}")
     return text
 
 
-def call_with_fallback(prompt):
+def call_with_retry(prompt):
     last_error = None
-    for model in MODELS:
-        for attempt in range(2):
-            try:
-                return call_gemini(model, prompt), model
-            except urllib.error.HTTPError as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: HTTP {e.code} {e.reason}")
-                if e.code in TRANSIENT_HTTP_CODES and attempt == 0:
-                    time.sleep(RETRY_DELAY_SECONDS)
-                    continue
-                break
-            except (TimeoutError, urllib.error.URLError) as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: {e}")
-                if attempt == 0:
-                    time.sleep(RETRY_DELAY_SECONDS)
-                    continue
-                break
-            except Exception as e:
-                last_error = e
-                print(f"  {model} attempt {attempt + 1} failed: {e}")
-                break
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            return call_gemini(MODEL, prompt)
+        except urllib.error.HTTPError as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
+            if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
+                continue
+            break
+        except (TimeoutError, urllib.error.URLError) as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
+                continue
+            break
+        except Exception as e:
+            last_error = e
+            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+            break
     raise last_error
 
 
@@ -86,6 +102,7 @@ def run_research():
     day_offset = now.toordinal()
     findings = []
     previous_headings = get_previous_headings()
+    had_error = False
 
     for i in range(MAX_REQUESTS_PER_NIGHT):
         topic = TOPICS[(day_offset + i) % len(TOPICS)]
@@ -110,10 +127,7 @@ Provide 1 concrete, non-obvious improvement, prompt rule, or technical method.
 - Keep it under 200 words.
 """
         try:
-            text, used_model = call_with_fallback(prompt)
-            if not text:
-                print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Empty response from {used_model}; skipping.")
-                continue
+            text = call_with_retry(prompt)
             findings.append(text + "\n")
             first_line = text.splitlines()[0]
             if first_line.startswith("### "):
@@ -121,9 +135,10 @@ Provide 1 concrete, non-obvious improvement, prompt rule, or technical method.
                     previous_headings = first_line
                 else:
                     previous_headings += f"\n{first_line}"
-            print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Done ({used_model}): {first_line}")
+            print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Done ({MODEL}): {first_line}")
         except Exception as e:
-            print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Stopped early: {e}")
+            print(f"[{i+1}/{MAX_REQUESTS_PER_NIGHT}] Stopped early due to error: {e}", file=sys.stderr)
+            had_error = True
             break
 
         if i < MAX_REQUESTS_PER_NIGHT - 1:
@@ -136,7 +151,11 @@ Provide 1 concrete, non-obvious improvement, prompt rule, or technical method.
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(f"{prefix}## Run: {today}\n\n" + "\n".join(findings))
     else:
-        print("No findings generated; skipping write to research_log.md.")
+        print("No findings generated; skipping write to research_log.md.", file=sys.stderr)
+
+    if had_error or not findings:
+        print("Research run failed or produced no findings.", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
