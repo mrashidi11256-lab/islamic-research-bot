@@ -434,3 +434,76 @@ Cross-slot inheritance is strictly blocked: an *ikhtiyār* marker nullifies the 
 
 **Failure Mode Prevented:**  
 Prevents false-synthesis errors where an LLM conflates Ibn Uthaymeen’s or Ibn Baz’s personal *tarjīḥ* (often following Shaykh al-Islām Ibn Taymiyyah) with the official Hanbali *muʿtamad*, or conversely cites the *muʿtamad* text merely quoted for critique as the mufti's active ruling.
+
+## Run: 2026-12-16
+
+### Opponent-Canon Verbatim Freeze and Takhrij-Exclusion Rule
+
+**Technique:**
+When processing citations of non-Muslim scriptures (Torah, Injil) or heterodox sectarian corpora (e.g., *al-Kāfī*, Muʿtazilī treatises) found within Athari refutations:
+1. **Verbatim Lexical Freeze:** Enforce a strict copy-lock on the exact Arabic phrasing preserved in the source chunk. Forbid the model from normalizing, substituting, or "correcting" the passage against modern external translations (e.g., Smith-Van Dyck Arabic Bible) or modern critical editions of sectarian books.
+2. **Takhrij Suppression Gate:** Tag every opponent-text excerpt as `[Type: Opponent Source / Dialectical Citation]`. Programmatically bypass Sunni isnad verification engines (Dorar.net, rijāl databases) and forbid generating Sunni ḥadīth verdicts (*ṣaḥīḥ*, *ḍaʿīf*, *mawḍūʿ*) for these citations, unless the Athari author explicitly articulates that specific ḥukm on the excerpt within the retrieved chunk.
+
+**Failure Mode Prevented:**
+Prevents two critical hallucinations: (1) silent substitution of historical polemical quotations with modern external translations, distorting the author’s targeted lexical refutation, and (2) epistemological category errors where the AI subjects non-Islamic scriptures or raw sectarian quotations to Sunni isnad takhrīj and jarḥ wa taʿdīl.
+
+### Polemical-Shorthand Istifṣāl Reconstitution Gate
+
+**Technique:**
+When Notebook 07 refutations cite shorthand rejections or polemical summaries of ambiguous theological expressions (e.g., *al-jiha*, *al-jism*, *al-ḥadd*, *al-ḥulūl*), the engine must block output generation until it executes an automated cross-query to Notebooks 01–06 to reconstitute the classical Athari *istifṣāl* matrix. The final response must instantiate a tripartite schema:
+1. **Lafẓ (Wording):** Classified strictly as an innovated term (*lafẓ mubtadaʿ/mujmal*) neither affirmed nor denied textually.
+2. **Tafṣīl al-Maʿnā (Semantic Bipartition):** Explicitly decouples the sound meaning affirmed by the Sunnah (*al-maʿnā al-ḥaqq*) from the false meaning negated (*al-maʿnā al-bāṭil*).
+3. **Specialist Caveat Lock:** Verbatim extraction of the academic caveat from Notebooks 01–06 (e.g., Ibn Taymiyyah, Ibn Baz, Ibn Uthaymeen) mandating inquiry into the speaker’s intended meaning (*istifṣāl ʿan murād al-mutakallim*) before issuing any *ḥukm* on the individual.
+
+**Failure Mode Prevented:**
+Stops the model from flattening Notebook 07’s blunt dialectical repudiations into categorical theological denials/affirmations of the raw terms, and prevents it from issuing unhedged *tabdīʿ* or *takfīr* on ambiguous phrasing without the mandatory Athari semantic clarification and individual-intent safeguards.
+
+### Ḥāshiyah Lemmatic "Qawluh" Context-Binding Preprocessor
+
+**Technique:**
+During Shamela/EPUB chunking of glosses and super-commentaries (e.g., *Ḥāshiyat ar-Rawḍ al-Murbiʿ*), identify every lemmatic anchor pattern: `قوله:` or `(قوله: ...)`. When splitting chunks, enforce an absolute boundary lock:
+1. Never split between a `قوله` lemma and its immediate explanatory predication.
+2. If a comment spans multiple chunks, inject a synthetic header into all subsequent child chunks containing the active lemma and its closest preceding sentence from the base text: `[Base-Lemma: قوله (كذا) — Topic: <Bāb>]`.
+
+**Failure Mode Prevented:**
+In classical ḥawāshī, jurists analyze rulings starting only with isolated fragments (e.g., `قوله: (ولا يصح)` or `قوله: (ويحرم)`). Arbitrary token-limit chunking leaves the analytical fiqh text completely severed from the underlying act being ruled upon. This preprocessor prevents retrieval engines from surfacing an isolated ruling without its subject, which causes LLMs to falsely bind severe rulings (prohibition/invalidity) to unrelated neighboring actions.
+
+### Extrinsic Apparatus Amnesia & Span-Locked Token Rule
+
+**Technique:**
+Inject the following invariant rule into the prompt contract:
+
+```text
+[APPARATUS AMNESIA LOCK]
+Treat all parametric pre-training memory of print edition locators (Volume/Page/Hadith #) and scholars' takhrīj judgments as purged. 
+You may emit a locator or grading (e.g., "ṣaḥīḥ", "ḥasan", "ḍaʿīf") IF AND ONLY IF:
+1. The exact digits or grading terminology appear as an unbroken lexical substring in the active chunk.
+2. The grading is explicitly bound to a named nāqid within the same sentence (e.g., "قال الدارقطني: ...").
+If either element is absent from the text chunk, you must output `[LOCATOR_UNINDEXED]` or `[ḤUKM_OMITTED_IN_SOURCE]`. Any extrapolation from outside the context window is an epistemic breach.
+```
+
+**Failure Mode Prevented:**
+Stops LLMs from using latent pre-training weights to auto-complete standard Dar-published print pagination (e.g., hallucinating volume/page citations for *Majmūʿ al-Fatāwá*) or silently interpolating modern takhrīj determinations (e.g., reflexively appending al-Albānī's verdict onto bare classical *kutub al-mutūn* or reflowable EPUBs lacking tahqīq margins).
+
+### Istidlāl-Only Fatwā Biographical-Bleed Firewall
+
+**Technique:**
+Enforce a structural rule forbidding the AI from inferring the classical Hanbali mu'tamad from contemporary fatwās (Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, Permanent Committee) based solely on biographical affiliation. The engine may only populate a `Hanbali_Mu'tamad` field if the retrieved text explicitly quotes the late canonical codifications (*al-Iqnāʿ*, *al-Muntahā*, *Ghāyat al-Muntahā*, *al-Inṣāf*) or contains explicit Madhhab-declarative markers (*«al-mashhūr min al-madhhab»*, *«ʿalayhi al-aṣḥāb»*). 
+
+If a contemporary fatwā derives a ḥukm purely through primary scripture (*istidlāl bi-l-adillah*) or via the independent choices of Ibn Taymiyyah or Ibn al-Qayyim without anchoring to those twin pillars, the extraction engine must tag the ruling exclusively as `Contemporary_Tarjīḥ` or `Ikhtiyār`, hard-locking the `Hanbali_Mu'tamad` slot to `NULL` pending separate retrieval from verified classical fiqh chunks.
+
+**Failure Mode Prevented:**
+Stops "biographical bleed," wherein models misattribute a contemporary Saudi scholar’s direct-dalīl ijtihād or non-Madhhab preference to the classical Hanbali school merely because the jurist operates within a historically Hanbali academic lineage.
+
+### Tripartite [Mukhrij-Ṣaḥābī-Matn] Anchor Gate
+
+**Rule:**
+When verifying hadith (*takhrīj*) or validating Arabic matn quotations across primary EPUBs and dorar.net, enforce a deterministic 3-tuple binding: 
+`[Mukhrij (Collector) + Ṣaḥābī (First-Tier Narrator) + Verbatim Matn Substring]`.
+
+1. The model must extract and cross-reference all three tokens simultaneously before confirming any Takhrīj attribution.
+2. If the semantic matn exists in canonical collections (e.g., *al-Bukhārī* or *Muslim*) but originates from a different Companion than the one cited in the EPUB source text (e.g., text cites *Jābir*, but the canonical match is via *Abū Hurayrah*), the model must **never** report the source citation as verified.
+3. The AI must trigger an `Ikhtilāf al-Makhraj` flag, isolate the text-specific chain, and restrict the ḥukm strictly to the cited Companion’s specific *ṭarīq*.
+
+**Failure Mode Prevented:**
+Eliminates **phantom cross-riwāyah validation**, where an AI falsely confirms a specific, potentially weak or debated chain cited in classical Hanbali fiqh or refutation treatises as "Ṣaḥīḥ (Muttafaqun ‘Alayh)" simply because an identical or similar matn exists elsewhere via an alternate Companion, obscuring critical chain-specific defects (*‘ilal*).
