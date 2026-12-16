@@ -507,3 +507,71 @@ When verifying hadith (*takhrīj*) or validating Arabic matn quotations across p
 
 **Failure Mode Prevented:**
 Eliminates **phantom cross-riwāyah validation**, where an AI falsely confirms a specific, potentially weak or debated chain cited in classical Hanbali fiqh or refutation treatises as "Ṣaḥīḥ (Muttafaqun ‘Alayh)" simply because an identical or similar matn exists elsewhere via an alternate Companion, obscuring critical chain-specific defects (*‘ilal*).
+
+## Run: 2026-12-16
+
+### Intermediary-Hop (`Naql bi-l-Wāsiṭah`) & Paraphrase-Demarcation Audit
+
+**Rule (add to `radd-islam` pre-output audit):**
+Before finalizing any refutation from Notebook 07, audit every extracted citation under three mandatory checks:
+1. **Intermediary-Hop Disclosure:** Never present an opponent text or non-Muslim scripture as directly consulted unless its own source EPUB is in the active retrieval set. Format strictly as: `[Refuting Author] in [Work] transmits from [Target Source/Edition]`.
+2. **Verbatim vs. Paraphrase Split:** Use quotation marks *only* when the retrieved chunk explicitly signals verbatim text (e.g., *bi-lafẓih*, *naṣṣuh*, guillemets). Otherwise, strip quotation marks and prefix `[Author's Summary/Paraphrase]`—preserving classical Arabic scripture renderings exactly as retrieved without silently updating wording or chapter/verse numbering from parametric memory.
+3. **Hadith Verification Tag:** Cross-check every hadith—whether cited by the refuter or the opponent—against `dorar.net`. Append `[dorar.net: <scholar/ruling>]` or `[Unverified on dorar.net — do not cite as ḥujjah]`.
+
+**Failure Mode Prevented:**
+Prevents **chain-collapse hallucination** and **strawmanning**—where RAG disguises a polemicist's paraphrase as an opponent's verbatim admission, overwrites older unnumbered Arabic Bible translations with memorized modern verse numbers, or launders unverified narrations quoted in polemics into established Sunnah proofs.
+
+### Specialist-Caveat (`Qayd`) Lock for Cross-Notebook Synthesis
+
+Add a mandatory pre-synthesis step in `advanced-islam` and `radd-islam` whenever a query retrieves shared terms or rulings from both Notebook 07 and Notebooks 01–06:
+
+**Copy-Paste Prompt Rule:**
+> Before issuing any ruling across Notebook 07 and Notebooks 01–06, extract an **Istifṣāl & Qayd Ledger** for every shared theological, sectarian, or methodological term: (1) its valid Sharʿī/Salaf sense and scope in Notebooks 01–06, (2) its innovated or sectarian sense in Notebook 07, and (3) every specialist *qayd* (restrictive condition, era boundary between *mutaqaddimūn* and *muta'akhkhirūn*, *al-ḥukm ʿalā al-qawl* vs. *al-muʿayyan* distinction, or attribution-verification caveat). Never compress, generalize, or drop conditional clauses (`bi-sharṭ`, `in qaṣada`, `mā lam`) when merging passages into the final answer.
+
+**Failure Mode Prevented:**
+Cross-notebook synthesis often causes **conflated flattening**: the model merges a refutation from Notebook 07 with a primary text from Notebooks 01–06 that shares an ambiguous *lafẓ*, while silently pruning specialist caveats during summarization. Locking the ledger before synthesis enforces *istifṣāl* and prevents unqualified blanket rulings or misapplied *takfīr/tabdīʿ*.
+
+### Mid-Clause Page-Break Re-Stitching & Tatwīl Purge for Shamela EPUBs
+
+Run a deterministic XHTML preprocessor on Shamela-exported EPUBs before NotebookLM ingestion:
+1. **Typographic Normalization:** Strip all *tatwīl* (`U+0640`) and zero-width characters (`U+200B–U+200D`), and normalize Arabic presentation forms (`U+FB50–U+FEFC`) to canonical Unicode while preserving *tashkīl* (`U+064B–U+0655`) for morphological disambiguation.
+2. **Clause-Continuity Merge:** Locate inline print-page markers (e.g., `span.PageNumber` or standalone `(Vol/Page)` tokens) separating two `<p>` elements where the first `<p>` lacks terminal punctuation (`.`, `؟`, `!`, `»`) and the next begins mid-clause (e.g., with `إلا`, `بشرط`, `ما لم`, or a continuing predicate).
+3. **Locator Hoisting:** Merge the split `<p>` blocks into one unbroken syntactic unit and relocate the `[Vol:Page]` tag immediately after the completed sentence's terminal punctuation.
+
+**Failure Mode Prevented:** Eliminates *tatwīl*-induced retrieval misses (stretched headings or words failing to match canonical queries) without stripping the *tashkīl* needed to distinguish homographs (e.g., active *muḥaddith* vs. passive *muḥdath*), and prevents chunkers from severing an exception (*istithnāʾ*) or stipulation (*sharṭ*) from its *ḥukm* across arbitrary print-page breaks.
+
+### Anti-Interpolation & Null-Grading Sentinel Rule
+
+Add this copy-paste constraint to the system instructions for `basic-islam`, `advanced-islam`, and `radd-islam`:
+
+> **STRICT LOCATOR & GRADING SENTINEL:**
+> 1. **No Arithmetic Extrapolation:** Never increment or infer a volume, page, or hadith number from a preceding marker. If a quoted passage appears after `[جـ X / ص Y]` with no newer marker in the retrieved chunk, never estimate `ص Y+1`; cite only the last explicit marker or output `[Locator Unverified]`. Never assign `[N+1]` to an unnumbered narration following hadith `[N]`, nor infer a missing volume number from a neighboring chunk.
+> 2. **Mandatory Null-Grading Token:** Never supply a hadith grading from pre-training memory. Unless an explicit *ḥukm* appears verbatim in the retrieved EPUB chunk or an active `dorar.net` verification result is in the current turn, output `[Ḥukm Unverified — Requires Dorar Check]`.
+
+**Failure Mode Prevented:**
+In long Shamela EPUB chunks spanning multiple print pages—or chapters listing sequential narrations where one number is omitted—LLMs routinely "estimate" page turns (`Y+1`) and sequential hadith numbers (`N+1`), or silently inject memorized gradings when a classical *fiqh* or *radd* source quotes an ungraded narration.
+
+### Asymmetric-Coverage Takhrīj Prohibition (Silence ≠ Endorsement)
+
+Classical Hanbali *mu'tamad* works and contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee) have asymmetric scope: fatwas cover modern *nawāzil* absent from classical *mutūn*, while *mutūn* detail *furū'* absent from retrieved fatwas.
+
+**Copy-Paste Rule (`advanced-islam`):**
+> **Coverage-Boundary Lock:** Populate `Hanbali_Mutamad` and `Contemporary_Fatwa` independently without cross-corpus inference:
+> 1. If a *nāzilah* has no explicit ruling in the *mu'tamad* corpus, output `NO_CLASSICAL_MANṢŪṢ`. Never perform AI *takhrīj* from classical *qawā'id* and label it *mu'tamad*.
+> 2. If a classical *far'* lacks an explicit fatwa for any of the four authorities, output `UNADDRESSED_IN_CORPUS` per authority; never infer silent agreement with the *mu'tamad* or merge the four into a single consensus.
+
+**Failure Mode Prevented:**
+Eliminates **cross-corpus backfilling**: inventing a "Hanbali *mu'tamad* position" on modern *nawāzil* via unauthorized *qiyās*, and falsely imputing silent *mu'tamad* endorsement—or false unanimity—across Ibn Baz, Ibn Uthaymeen, al-Fawzan, and the Permanent Committee when a corpus is simply silent.
+
+### Dual-Pass Rasm/Tashkīl Diff and Anti-Auto-Vocalization Gate
+
+**Technique & Copy-Paste Rule:**
+Enforce a two-pass verification pipeline whenever checking Arabic *aḥādīth* or scholarly quotes across `dorar.net` and NotebookLM EPUBs:
+1. **Retrieval Pass:** Temporarily strip diacritics (`tashkīl`/`shaddah`) solely to locate candidate spans.
+2. **Verification Pass:** Run a strict character-level diff against the unstripped source text.
+
+Add this rule to `basic-islam`, `advanced-islam`, and `radd-islam`:
+> *"Never inject, complete, or 'correct' Arabic diacritics from memory onto an unvocalized or partially vocalized EPUB excerpt. After locating a match via stripped search, verify all vocalized characters in the source verbatim. Flag any diacritic divergence—especially `shaddah`, active/passive voice markers, or `iʿrāb` endings—and never label an auto-vocalized or homograph-collapsed match as verbatim."*
+
+**Failure Mode Prevented:**
+Prevents two silent corruption vectors: (1) false "verbatim" passes when diacritic-stripping masks meaning-reversing homographs in *ḥadīth* *mutūn* or Notebook 07 polemical citations, and (2) LLM memory-injected vocalization that alters a legal ruling or creedal attribution while appearing directly sourced from a Shamela EPUB.
