@@ -7,7 +7,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 MODEL = "gemini-4-neon"
-MAX_OUTPUT_TOKENS = 2048
+MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = 60
 MAX_RETRIES = 3
 RETRY_DELAY_SECONDS = 5
@@ -41,12 +41,17 @@ def call_gemini(model, prompt):
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    parts = data["candidates"][0]["content"]["parts"]
+    candidate = data["candidates"][0]
+    parts = candidate.get("content", {}).get("parts", [])
     text = "".join(
         part.get("text", "") for part in parts if not part.get("thought")
     ).strip()
     if not text:
-        raise ValueError(f"Empty response from {model}")
+        finish_reason = candidate.get("finishReason")
+        usage = data.get("usageMetadata", {})
+        raise ValueError(
+            f"Empty response from {model} (finishReason={finish_reason}, usageMetadata={usage})"
+        )
     return text
 
 
