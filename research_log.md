@@ -575,3 +575,67 @@ Add this rule to `basic-islam`, `advanced-islam`, and `radd-islam`:
 
 **Failure Mode Prevented:**
 Prevents two silent corruption vectors: (1) false "verbatim" passes when diacritic-stripping masks meaning-reversing homographs in *ḥadīth* *mutūn* or Notebook 07 polemical citations, and (2) LLM memory-injected vocalization that alters a legal ruling or creedal attribution while appearing directly sourced from a Shamela EPUB.
+
+## Run: 2026-12-17
+
+### Muṭlaq-vs-Muʿayyan Ruling Scope & Māniʿ-Propagation Lock
+
+**Copy-Paste Rule / Technique:**
+When cross-referencing a Notebook 07 refutation verdict (*kufr*, *shirk*, or *bidʿah*) with primary creed, hadith, or fatwa sources (Notebooks 01–06), enforce a mandatory two-step *istifṣāl* schema before rendering any ruling:
+1. **Proposition-vs-Person Split (`al-Qawl` vs. `al-Muʿayyan`):** Tag every Notebook 07 condemnation as `general_proposition_ruling` (*ḥukm muṭlaq*) unless the source text explicitly adjudicates a named individual after inquiry.
+2. **Caveat Inheritance (`Shurūṭ & Mawāniʿ`):** Cross-query Notebooks 01–06 for the corresponding Athari/Hanbali conditions and impediments—such as *iqāmat al-ḥujjah* (establishment of proof), excusable *jahl* (ignorance), or *taʾwīl* (misinterpretation)—and lock them into a non-omissible `individual_application_caveat` field alongside the refutation summary. Never merge a Notebook 07 *muṭlaq* denunciation directly into a personal verdict.
+
+**Failure Mode Prevented:**
+Prevents polemical flattening in `radd-islam` and `advanced-islam` outputs, where terse Notebook 07 refutations of sectarian doctrines (e.g., Jahmī, Ashʿarī, Rāfiḍī, or grave-veneration tenets) are misread as unconditional *takfīr* or *tabdīʿ* of every individual affiliate—stripping out the essential *istifṣāl* and scholarly caveats (*mawāniʿ al-takfīr*) documented in primary Athari creed and contemporary fatwa corpora.
+
+### Shamela DOM-Aware Poetry-Table Serialization and Isnad-Matn Atomic Chunking
+
+**Technique (Pre-Ingestion Chunking Rule):**
+Before indexing Shamela EPUBs, apply two structural DOM and boundary transforms:
+1. **Poetry-Table Serialization:** Convert two-column HTML `<table>` verse blocks (`<tr><td>ṣadr</td><td>ʿajuz</td></tr>`) into single inline strings formatted as `[شعر: {ṣadr} *** {ʿajuz}]`, stripping spacer cells (`*`, `&nbsp;`). Lock consecutive couplets together with their immediately following `<p>` commentary (`sharḥ`) up to a soft token ceiling.
+2. **Isnad-Matn Binding:** Detect transmission-verb chains (`حدثنا|أخبرنا|سمعت|عن`) ending at or spanning into a `<p>` boundary; forbid chunk splits between the `isnād` and the opening `matn` (`قال:`/`يقول:`). If a long `matn` overflows the chunk limit, prepend the condensed `isnād` header to each continuation chunk.
+
+**Failure Mode Prevented:**
+Standard token-window EPUB chunkers flatten HTML tables into disconnected half-verses—breaking poetic *shawāhid* and Athari/Hanbali *manẓūmāt*—and sever multi-line *asānīd* from their *mutūn*. This degrades semantic retrieval on complete *abyāt* and surfaces orphaned *mutūn* stripped of narrator chains, increasing misattribution and hallucinated *takhrīj* risk.
+
+### Locator-First Generation Order & Index-Type Disambiguation
+
+**Copy-paste prompt rule:**
+> Before writing any prose answer, emit a `[RAW_LOCATOR]` header populated strictly from the retrieved context using typed fields:
+> - `VOL_PAGE:` Copy exact volume/page markers only if explicitly printed in the chunk; otherwise `UNATTESTED`.
+> - `ENTRY_INDEX:` Copy sequential *athar*/*mas'alah* numbers as `ENTRY #[N]` (never as a page or *Ṣaḥīḥ* hadith number).
+> - `HADITH_SCHEME:` Copy the hadith number plus its stated numbering scheme (e.g., *ʿAbd al-Bāqī* vs. *al-ʿĀlamiyyah*) only if named; otherwise `UNATTESTED`.
+> - `VERBATIM_HUKM:` Copy the exact Arabic grading phrase and named verifier (e.g., dorar.net / classical *muḥaddith*); otherwise `NONE`.
+>
+> In your final prose, never cite any volume, page, hadith number, or grading absent from `[RAW_LOCATOR]`, and never convert between numbering schemes or editions.
+
+**Failure mode prevented:**
+Standard answer-first prompting triggers autoregressive momentum: once the model writes *"Ibn Taymiyyah stated..."* or *"the Prophet ﷺ said..."*, pretraining priors fill the trailing slot with fabricated volume/page numbers or default *"ṣaḥīḥ"* gradings. Forcing typed `[RAW_LOCATOR]` emission first breaks completion drift and stops LLMs from mistaking sequential *athar* counters in Athari EPUBs for printed page numbers or canonical hadith numbers.
+
+### No-Backfill Rule for Contemporary Madhhab Characterizations
+
+**Copy-Paste Rule (for `advanced-islam` / Synthesis Routing):**
+"Never populate the `hanbali_mutamad` slot using a contemporary scholar’s summary or characterization of the Hanbali madhhab found inside a fatwa or contemporary *sharḥ*. The `hanbali_mutamad` slot may only be filled by direct primary-chunk retrieval from settled late Hanbali *muʿtamad* texts in the classical fiqh notebook. If the classical notebook yields no direct ruling for a *nāzilah* or sub-case, output `hanbali_mutamad: ABSENT_IN_CLASSICAL_RETRIEVAL`—never backfill it from Ibn Baz, Ibn Uthaymeen, al-Fawzan, or the Permanent Committee."
+
+**Failure Mode Prevented:**
+Prevents *Madhhab-Proxy Contamination*. Contemporary scholars frequently summarize a pre-settlement *riwāyah*, a single-*matn* anomaly, or a broad *qiyās* in passing as "the Hanbali view." When classical retrieval misses a niche query or modern *nāzilah*, an unconstrained synthesizer silently copies the mufti’s second-hand characterization into the classical *muʿtamad* slot. This rule enforces strict source-strata separation by treating contemporary references to the madhhab as non-authoritative for classical slot population.
+
+### Sub-Work & Structural-Qualifier Lock for Takhrīj
+
+**Technique / Rule:**
+Enforce a composite attribution token `[Imām :: Exact Work / Structural Qualifier]` during dorar.net verification and EPUB quote extraction. Add this rule to `basic-islam`, `advanced-islam`, and `radd-islam`:
+
+> "Never collapse a source string into a bare `رواه البخاري` or `رواه مسلم` when the retrieved text or dorar.net entry specifies a non-Ṣaḥīḥ work (`الأدب المفرد`, `التاريخ الكبير`, `خلق أفعال العباد`, `المراسيل`, `الزهد`) or a structural qualifier (`في المقدمة`, `معلقاً`, `في الشواهد`, `مقروناً`). Preserve the exact Arabic work title and qualifier verbatim. If a fatwa or commentary writes `رواه البخاري` without specifying `في صحيحه`, cross-check the exact sub-work on dorar.net before assuming *Ṣaḥīḥ* status; if unconfirmed, tag `[Work Unspecified]`."
+
+**Failure Mode Prevented:**
+Prevents **Collection Prestige-Inflation**. Classical Athari aqeedah and Hanbali fiqh works heavily cite al-Bukhārī's *al-Adab al-Mufrad* and *Khalq Afʿāl al-ʿIbād*, Abū Dāwūd's *al-Marāsīl*, and Aḥmad's *al-Zuhd*, alongside Muslim's *Muqaddimah*. LLMs routinely strip these qualifiers during summarization, falsely elevating *ḍaʿīf*, *mursal*, or *mawqūf* reports to the authority of *Ṣaḥīḥ al-Bukhārī* or *Ṣaḥīḥ Muslim*.
+
+### Ijmāʿ-Boundary & Shudhūdh Triage Gate
+
+In classical *ṭalab al-ʿilm*, distinguishing valid *khilāf muʿtabar* (recognized disagreement) from *zallat al-ʿālim* or *qawl shādh* (an aberrant view opposing *ijmāʿ* or explicit *naṣṣ*) is mandatory before citing any view as actionable.
+
+**Copy-Paste Rule (for `advanced-islam` & `radd-islam`):**
+> Before presenting multiple scholarly views as viable options, run an *ijmāʿ* check across retrieved Hanbali *muṭawwalāt* and *uṣūl* sources. If an isolated attribution contradicts documented *ijmāʿ*, do NOT list it as an equal *khilāf* choice. Quarantine it under `[Shādh / Contradicts Documented Ijmāʿ: <Source>]` and state the consensus first. If *ijmāʿ* status is absent from the retrieved chunks, emit `[Ijmāʿ Status: Unverified in Corpus]`.
+
+**Failure Mode Prevented:**
+Prevents "False-Equivalence *Khilāf* Inflation," where an LLM retrieves a solitary scholarly slip or historical anomaly recorded merely for refutation or encyclopedic completeness in large *fiqh*/*radd* EPUBs and presents it alongside established positions as a legitimate *ikhtiyār*—eroding *taḥqīq* and misleading researchers into acting on rejected opinions.
