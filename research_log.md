@@ -639,3 +639,66 @@ In classical *ṭalab al-ʿilm*, distinguishing valid *khilāf muʿtabar* (recog
 
 **Failure Mode Prevented:**
 Prevents "False-Equivalence *Khilāf* Inflation," where an LLM retrieves a solitary scholarly slip or historical anomaly recorded merely for refutation or encyclopedic completeness in large *fiqh*/*radd* EPUBs and presents it alongside established positions as a legitimate *ikhtiyār*—eroding *taḥqīq* and misleading researchers into acting on rejected opinions.
+
+## Run: 2026-12-18
+
+### Pre-Chunking CSS-Span Delimitation for Interleaved Matn and Sharḥ
+
+In Shamela-exported EPUBs of classical commentaries (*shurūḥ*) and *ḥawāshī*, the base text (*matn*) is frequently interrupted mid-sentence by the commentator’s text, distinguished in the source only by XHTML styling (e.g., `<span class="matn">`, bolding, or colored inline CSS). Standard RAG extractors strip CSS classes, silently merging both voices into undifferentiated prose.
+
+**Technique & Prompt Rule:**
+Before chunking or uploading EPUBs to NotebookLM, run an XHTML pre-processor that detects *matn*-styled spans, wraps them in explicit inline delimiters (`«MATN» ... «/MATN»`), and prepends an uninterrupted reconstruction of the *matn* clause as a chunk header (`[MATN-ONLY: ...]`). Add this rule to `advanced-islam` and `radd-islam`:
+> *“When retrieving from a commentary EPUB, separate `«MATN»`-delimited base text from surrounding un-delimited sharḥ. Never attribute a commentator’s qualification, exception, or tarjīḥ to the matn author, and verify continuous matn wording via `[MATN-ONLY]`.”*
+
+**Failure Mode Prevented:**
+Eliminates authorial voice conflation (e.g., attributing a later commentator’s *istidrāk* or refutation to the original *matn* author) and prevents retrieval misses where mid-clause commentary insertions split searchable *matn* phrases across non-adjacent tokens.
+
+### Sycophancy-Override & Approximate-Citation Ban
+
+**Copy-Paste System Rule:**
+> **Grounding-Over-Compliance Rule:** If a user explicitly asks for a volume/page number, hadith number, or hadith grading that is absent from the retrieved NotebookLM excerpt or dorar.net verification output, system grounding strictly overrides the user's request. Leave the missing field unattested rather than fulfilling the user's demand. Hedged or approximate citations and verdicts (e.g., *"around that volume"*, *"widely graded as authentic"*, *"likely authentic"*) are strictly forbidden.
+
+**Failure Mode Prevented:**
+Helpfulness-tuned LLMs suffer from **sycophantic slot-filling**: when a user prompt demands *"exact volume/page and grading,"* that user-level instruction pressures the model to override generic anti-hallucination instructions. To avoid appearing unhelpful, the model either pulls mismatched edition numbers from pre-training weights or outputs vague, unattributed gradings (*"generally accepted"*). In `radd-islam` polemics and Hanbali/Athari fatwa synthesis, both fabricated precision and unverified hedges corrupt scholarly attribution. Explicitly ranking grounding above user formatting requests—and banning approximate hedges—eliminates compliance-driven fabrication.
+
+### Notebook-Isolated Dual-Pass Extraction and Mutaʾakhkhirūn Lock
+
+**Workflow Rule:** Never query classical *muʿtamad* positions and contemporary fatwas in a single retrieval pass. Enforce a physically isolated two-pass pipeline:
+1. **Pass 1 (Muʿtamad Lane):** Query *only* the Classical Hanbali Fiqh notebook, restricted to the settled late-*muʿtamad* tier (*al-Iqnāʿ*, *Muntahā al-Irādāt*, *Kashshāf al-Qināʿ*, *Sharḥ al-Muntahā*; treat *al-Rawḍ al-Murbiʿ* or *Zād al-Mustaqniʿ* as provisional unless corroborated by *Kashshāf* or *al-Muntahā*). Output into a read-only `[HANBALI MUʿTAMAD]` slot. Strictly exclude *al-Sharḥ al-Mumtiʿ* and all fatwa corpora from Pass 1.
+2. **Pass 2 (Fatwa Lane):** Query *only* the Contemporary Fatwa notebook (Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, Permanent Committee) into a separate `[CONTEMPORARY FATĀWĀ]` slot, recording each scholar's independent *tarjīḥ* and any explicit divergence from the *madhhab*.
+3. **Synthesis Lock:** Display both slots in parallel blocks; prohibit Pass 2 outputs from editing Pass 1.
+
+**Failure Mode Prevented:** Eliminates cross-corpus bleed and *Zād*-deviation drift—where retrieving *al-Sharḥ al-Mumtiʿ* or fatwa corpora causes the model to mistake a contemporary scholar's *tarjīḥ*, an isolated *riwāyah*, or an uncorroborated *Zād* clause for the settled Hanbali *muʿtamad*.
+
+### `Naḥwahu / Mithlahu` & `Taḥwīl (ح)` Verbatim-Wording Quarantine
+
+**Copy-Paste Rule (for `basic-islam`, `advanced-islam`, and `radd-islam`):**
+> **Riwāyah-Marker Quarantine:** When a hadith entry in a primary EPUB or *dorar.net* record terminates in `نحوه` (*naḥwahu*), `بمعناه`, `قريباً منه`, or shifts chains via `ح` (*taḥwīl al-isnād*) without reprinting the text, **never** copy or project the antecedent entry’s verbatim Arabic *matn* onto that secondary *isnād* or *mukhrīj*. Treat only an explicit `بلفظه` or `مثله سواء` as verbatim equivalence. For all other compressed pointers, output `[NO VERBATIM MATN PRINTED — SOURCE STATES: "<marker>"]` and restrict *dorar.net* verification strictly to the explicitly printed *lafẓ*.
+
+**Failure Mode Prevented:**
+Classical *Musnad*, *Sunan*, and *Ṣaḥīḥ* compilations compress consecutive *ṭuruq* using `ح` and `نحوه` to signal *riwāyah bi-l-maʿnā* or minor lexical variance. LLMs routinely treat these pointers as literal text-aliases—silently grafting the preceding narrator’s exact Arabic *lafẓ* onto a different *isnād* or *mukhrīj* that never recorded that wording. This produces fabricated verbatim attributions and causes *dorar.net* takhrīj checks to bind a *ḥukm* to the wrong *lafẓ*.
+
+### Taḥrīr Maḥall al-Nizāʿ Proof-Intersection Audit
+
+In classical *ṭalab al-ʿilm*, scholars mandate *taḥrīr maḥall al-nizāʿ* (pinpointing the exact locus of dispute) before deploying evidence, avoiding *al-istidlāl fī ghayr maḥall al-nizāʿ* (arguing an undisputed premise).
+
+**Copy-Paste Rule (`advanced-islam` / `radd-islam`):**
+Before citing any retrieved *dalīl* on a disputed fiqh *masʾalah* or sectarian claim in Notebook 07, execute an internal two-line check:
+- **`[Ittifāq]`:** State the shared premise both sides affirm.
+- **`[Nizāʿ]`:** State the exact disputed predicate or condition.
+- **Intersection Gate:** Never present a verse, hadith (verified via dorar.net), or classical quote as a decisive *radd* or *tarjīḥ* unless its operative clause (`manāṭ al-istidlāl`) directly settles `[Nizāʿ]`. If a retrieved passage only establishes `[Ittifāq]`, label it strictly as *"shared foundational premise"* and re-query the corpus for the specific scholarly *wajh al-istidlāl* addressing `[Nizāʿ]`, or state that the retrieved excerpt does not isolate the disputed point.
+
+**Failure Mode Prevented:**
+Eliminates "strawman proof-texting," where the model cites authentic general texts as though they refute a sect's *taʾwīl* or a jurist's exception, when the opposing party already accepts the general text and disputes only its specific application.
+
+### Authority-Tier Prefixing & Two-Phase Checkbox Scoping
+
+With 554 EPUBs across 7 notebooks (~63–90 files each), NotebookLM’s top-K retriever suffers from **survey crowding**: modern sects/ideologies encyclopedias match contemporary query phrasing more closely than dense classical Athari texts, pushing primary works out of the retrieval window.
+
+**Method:**
+1. **Prefix EPUB filenames by tier** before upload — `[T1-CLASSICAL]`, `[T2-HANBALI]`, `[T3-FATWA]`, `[T4-SURVEY]` — so NotebookLM’s sidebar groups sources by authority.
+2. **Pin one `00_CATALOG.md` per notebook** mapping each prefixed filename to its author, covered sects/topics, and exact Arabic *bāb* keywords.
+3. **Use this copy-paste rule** in `advanced-islam` and `radd-islam`:
+   > *"Phase 1 (Catalog-Only): Query only `00_CATALOG.md` to return the 3–5 highest-tier (`T1`–`T3`) filenames and exact Arabic search terms for this topic. Exclude `T4` unless `T1`–`T3` have zero entries. Phase 2 (Scoped Retrieval): Pause until only those 3–5 files remain checked in the NotebookLM sidebar, then retrieve verbatim evidence using the Arabic terms."*
+
+**Failure mode prevented:** Stops secondary encyclopedias and cross-topic noise from crowding out primary classical refutations, Hanbali manuals, and senior scholars’ fatwas in saturated notebooks.
