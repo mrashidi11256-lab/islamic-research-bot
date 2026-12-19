@@ -702,3 +702,65 @@ With 554 EPUBs across 7 notebooks (~63–90 files each), NotebookLM’s top-K re
    > *"Phase 1 (Catalog-Only): Query only `00_CATALOG.md` to return the 3–5 highest-tier (`T1`–`T3`) filenames and exact Arabic search terms for this topic. Exclude `T4` unless `T1`–`T3` have zero entries. Phase 2 (Scoped Retrieval): Pause until only those 3–5 files remain checked in the NotebookLM sidebar, then retrieve verbatim evidence using the Arabic terms."*
 
 **Failure mode prevented:** Stops secondary encyclopedias and cross-topic noise from crowding out primary classical refutations, Hanbali manuals, and senior scholars’ fatwas in saturated notebooks.
+
+## Run: 2026-12-19
+
+### Zero-Arithmetic Digit Whitelist and Anti-Increment Rule
+
+Add this copy-paste rule to your `basic-islam`, `advanced-islam`, and `radd-islam` prompts:
+
+> **DIGIT WHITELIST:** Every volume, page, and hadith number you cite must appear verbatim inside the retrieved NotebookLM chunk or `dorar.net` result. Arithmetic extrapolation is strictly forbidden: never increment a visible page tag (`ص N` → `ص N+1`) for trailing text, never deduce sequential hadith numbers (`M` → `M+1`), and never carry a volume number over from another chunk. Bind every grading strictly to its stated edition/index key (e.g., *Musnad* al-Arnaʾūṭ vs. Shākir; *Ṣaḥīḥ al-Jāmiʿ* vs. primary *Sunan*)—never transfer a grading across identically numbered entries. If a numeric locator or verbatim grading is absent, output `[loc: unmarked]` or `[ḥukm: unstated]`.
+
+**Failure mode prevented:** Stops "plausible-neighbor" fabrication—where an LLM avoids pure invention yet silently increments Shamela page tags past unseen breaks, guesses adjacent hadith numbers, or grafts a `dorar.net` grading from a *takhrīj* index onto a different hadith sharing the same number in a primary EPUB.
+
+### Mukhtaṣar-vs-Muʿtamad Hierarchy Lock for Zād-Anchored Fatwas
+
+**Copy-Paste Rule:**
+> Never treat *Zād al-Mustaqniʿ*, *al-Rawḍ al-Murbiʿ*, *ʿUmdat al-Fiqh*, or contemporary commentaries on them as sufficient proof of the Hanbali *muʿtamad*. Before labeling any ruling as *muʿtamad*, retrieve the masʾalah from the late *muʿtamad* tier (*Muntahā al-Irādāt* / *Sharḥuh* and *al-Iqnāʿ* / *Kashshāf al-Qināʿ*), applying *Muntahā* precedence over *al-Iqnāʿ* upon conflict (checked against *Ghāyat al-Muntahā*). Render outputs in two isolated blocks: `1) Classical Hanbali Muʿtamad` (exclusively *Muntahā/Iqnāʿ* tier) and `2) Contemporary Fatwā` (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee), tagged as `MATCHES_MUʿTAMAD`, `DALĪL_TARJĪḤ_DIVERGENCE`, or `ZĀD/MUKHTAṢAR_DIVERGENCE`.
+
+**Failure Mode Prevented:**
+Prevents "Pedagogical-Matn Conflation." Because contemporary Najdi fatwas and *shurūḥ* heavily orbit *Zād al-Mustaqniʿ*, retrieval pipelines routinely mistake a position in *Zād*—or a fatwa referencing *Zād* as "the madhhab"—for the settled late Hanbali *muʿtamad*. This lock prevents silently erasing known points where *Muntahā al-Irādāt* or *al-Iqnāʿ* rules differently from *Zād* and clarifies whether a contemporary scholar is departing from the *muʿtamad* or merely following *Zād*.
+
+### Rare-Lexeme Triplet Querying and Verbatim-vs-Maʿnā Tagging
+
+**Copy-paste rule:**
+When verifying a hadith quoted in fiqh manuals, fatwas, or Notebook 07 refutations via `dorar.net`, never run a full-sentence exact query or rely solely on semantic retrieval:
+1. **Rare-Lexeme Triplet Query:** Strip prefixes/clitics (`و/ف/ب/ال`) and extract 2–3 distinctive, non-formulaic lexical stems to retrieve all candidate *riwāyāt* on `dorar.net`.
+2. **Token-Diff Classification:** Compare the retrieved *dorar.net* matn word-for-word against the source quote and output one mandatory tag:
+   - `[VERBATIM_EXACT]`: Exact lexical match to the cited *mukhrij*'s wording.
+   - `[MAʿNĀ_MATCH / LAFẒ_DIFF]`: Sound *aṣl* exists, but the source quoted *bi-l-maʿnā* or abridged it; display both texts and flag the exact divergent tokens.
+   - `[NO_MATCH]`: Neither verbatim nor *maʿnā* attestation found.
+
+**Failure Mode Prevented:**
+Prevents the dual AI takhrīj failure: (1) **false negatives**, where exact-string search fails on a valid *bi-l-maʿnā* quote (causing the AI to mislabel an authentic report unfounded), and (2) **false-verbatim hallucinations**, where semantic matching finds a related narration and the AI falsely certifies a paraphrased quote as verbatim in a canonical collection.
+
+### Maẓinnah-Locus Verification Against Istiṭrād Retrieval
+
+In *ṭalab al-ʿilm*, scholars verify rulings in their *maẓinnah* (the dedicated topical chapter), never relying solely on *istiṭrād* (passing digressions in unrelated topics), where conditions (*shurūṭ*) and exceptions are routinely omitted for brevity.
+
+**Copy-Paste Prompt Rule:**
+"Inspect the parent heading (`Kitāb`/`Bāb`/`Faṣl`/Fatwā title) of every retrieved chunk and tag it `[MAẒINNAH]` (explicitly dedicated to the queried issue) or `[ISTIṬRĀD]` (incidental mention inside an unrelated topic). Never formulate a standalone *ḥukm*, *ḍābiṭ*, or *takfīr* boundary from `[ISTIṬRĀD]` chunks alone. If initial retrieval yields only `[ISTIṬRĀD]` hits, halt synthesis and run a targeted follow-up query using the classical Hanbali *bāb* or Athari treatise heading governing the issue before answering."
+
+**Failure Mode Prevented:**
+Semantic retrieval in large corpora frequently ranks a dense passing remark higher than the dedicated legal or creedal chapter. Without this gate, an unqualified warning cited incidentally inside a Notebook 07 refutation or general admonition gets elevated into an absolute ruling, silently stripping the *shurūṭ* and *mawāniʿ* established in the scholar’s primary *maẓinnah*.
+
+### Thematic Kitāb-Sharding for Mega-Compendia Retrieval Parity
+
+In a 554-EPUB corpus across 7 notebooks (~79 sources/notebook), uploading multi-volume compendia (such as *Majmūʿ al-Fatāwā* or *al-Mughnī*) as single monolithic EPUBs creates severe retrieval skew: NotebookLM's per-source passage cap starves deep subtopics inside multi-million-word files, while unchecking the file forfeits the entire work.
+
+**Technique:** Use the unused capacity under NotebookLM's per-notebook source limit by pre-splitting any EPUB exceeding 200,000 words along top-level *Kitāb* (thematic book) DOM headings via `ebooklib` and `BeautifulSoup`. Export balanced 100k–200k-word shards named `[Work]_[Kitāb-Topic].epub` (separating *ʿAqīdah*, *Fiqh* chapters, and polemical refutations into distinct selectable sources). Pair this structure with the prompt rule:
+
+> `SHARD-PARITY RULE: Before executing retrieval, verify that the thematic Kitāb shard(s) matching the query's domain are active. If a ruling is absent from a single selected shard, explicitly instruct the user to enable adjacent thematic shards before concluding the author has no position.`
+
+**Failure Mode Prevented:** Eliminates **per-source passage starvation** and **mega-file retrieval dilution**, where decisive passages buried deep inside monolithic EPUBs lose top-k ranking slots to broad introductory chapters or shorter standalone epistles.
+
+### Dialectical Attribution Split: Manṭūq, Lāzim, and Fa-in Qīla
+
+**Copy-Paste Rule (`radd-islam`):**
+Before outputting any opponent claim, opponent-cited narration, or non-Muslim scripture reference retrieved from Notebook 07, classify every retrieved span into one of three non-interchangeable tags:
+1. **`[MANṬŪQ]` (Verbatim Text):** Reserved strictly for spans explicitly introduced by verbatim markers (e.g., `bi-lafẓihi`, `naṣṣuhu`, `qāla`) in the retrieved chunk, retaining the exact recension quoted by the source.
+2. **`[LĀZIM]` (Refuter’s Entailment):** Any doctrinal consequence or scriptural/hadith implication deduced by the Athari refuter (e.g., `yalzamuhum`, `maʾāl qawlihim`). Prefix output explicitly with *"The refuter argues this entails..."*—never present it as the opponent’s explicit statement or actual scripture wording.
+3. **`[FA-IN QĪLA]` (Hypothetical/Summary Frame):** Dialectical reconstructions (`fa-in qīla`, `ḥāṣil kalāmihim`) used to structure a rebuttal. Prohibit citing these as verbatim opponent quotes, verified hadith wording, or primary Biblical/sectarian proof-texts without a separate `[MANṬŪQ]` anchor.
+
+**Failure Mode Prevented:**
+RAG chunking often clips framing particles from nested polemical passages, causing LLMs to collapse an Athari scholar’s *lāzim* (logical entailment) or hypothetical *fa-in qīla* into a direct opponent quote or altered scriptural/hadith citation—generating strawman refutations and violating *lāzim al-madhhab laysa bi-madhhab*.
