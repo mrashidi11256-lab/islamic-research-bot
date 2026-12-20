@@ -764,3 +764,68 @@ Before outputting any opponent claim, opponent-cited narration, or non-Muslim sc
 
 **Failure Mode Prevented:**
 RAG chunking often clips framing particles from nested polemical passages, causing LLMs to collapse an Athari scholar’s *lāzim* (logical entailment) or hypothetical *fa-in qīla* into a direct opponent quote or altered scriptural/hadith citation—generating strawman refutations and violating *lāzim al-madhhab laysa bi-madhhab*.
+
+## Run: 2026-12-20
+
+### Nāzilah-Taṭbīq Projection Firewall for Hanbali Muʿtamad vs. Fatwās
+
+**Technique / Prompt Rule:**
+Add this extraction constraint to `advanced-islam` and `basic-islam` synthesis templates:
+> **Mandatory Schema Partition:** Always render **[A] Classical Hanbali Muʿtamad** (restricted to *al-Iqnāʿ*, *al-Muntahā*, their *shurūḥ/ḥawāshī*, and *al-Inṣāf* calibration) and **[B] Contemporary Fatāwā** (Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, al-Lajnah) in separate, non-merged blocks. When a contemporary fatwā applies a classical Hanbali *ḍābiṭ* or *farʿ* to a modern *nāzilah* (contemporary novelty), label the fatwā ruling `[Contemporary Taṭbīq — Non-Manṣūṣ in Classical Muʿtamad]`. In Block [A], output only the verbatim classical principle or closest *farʿ* as framed by the late *fuqahāʾ*, or explicitly output `No direct classical manṣūṣ on the modern form`. Never insert modern *nāzilah* terminology into Block [A].
+
+**Failure Mode Prevented:**
+Prevents *anachronistic takhrīj conflation*, where an LLM sees Ibn ʿUthaymīn or al-Lajnah analogize a modern transaction or medical issue to a classical Hanbali *farʿ* and falsely reports that "the Hanbali *muʿtamad* permits/prohibits [modern item]," erasing the boundary between established madhhab doctrine (*manṣūṣ al-madhhab*) and contemporary juristic application (*taṭbīq muʿāṣir*).
+
+### Clause-Level Ziyādah Diff & Anti-Talfīq Rule
+
+When verifying a hadith quoted in a fiqh manual, fatwā, or refutation against `dorar.net`, AI tools frequently match the opening phrase, retrieve a *ṣaḥīḥ* grading for the base narration, and apply that verdict to the entire quote—masking weak *ziyādāt* (extra clauses) or hybrid wording merged across narrations (*talfīq al-alfāẓ*).
+
+**Copy-Paste Rule:**
+```text
+TAKHRĪJ CLAUSE-DIFF: Before attaching a dorar.net grading to any corpus-extracted hadith:
+1. Diff the corpus Arabic verbatim against the exact dorar.net matn holding that grading.
+2. Never blend words from separate narrations into one matn.
+3. If the corpus quote adds, drops, or alters any operative word relative to the graded dorar.net entry, prohibit global authentication. Label the matched span [Graded Base] and isolate the difference as [Unverified Ziyādah/Variant], requiring an independent dorar.net query on that isolated clause.
+```
+
+**Failure Mode Prevented:**
+Prevents authenticity laundering—where a sound base hadith silently validates a weak juristic or polemical addition (*ziyādah*)—and blocks fabricated composite *mutūn* absent from primary hadith collections.
+
+### Unresolved Iḥālah (Cross-Reference) Blocking Gate
+
+In scholarly *ṭalab al-ʿilm*, a student never treats a passage containing an internal cross-reference (*iḥālah*) as a self-contained ruling without verifying the referenced section. Classical Hanbali manuals, *shurūḥ*, and fatwa collections routinely compress *shurūṭ* and *ḍawābiṭ* using shorthand pointers.
+
+**Copy-paste prompt rule:**
+> Before finalizing any *ḥukm* or theological attribution from a retrieved excerpt, scan the span for unresolved internal *iḥālāt* (e.g., *kamā taqaddama*, *li-mā marr*, *bi-shurūṭihi al-madhkūrah*, *ka-l-masʾalah al-sābiqah*, or *fī bāb [X]*). If the referenced passage is absent from the active context window, mark the excerpt `UNRESOLVED_IḤĀLAH` and execute a targeted follow-up retrieval for the cited *bāb* or preceding section before synthesizing. If unretrievable, withhold a conclusive ruling and explicitly report the missing referent.
+
+**Failure mode prevented:**
+Chunked RAG retrieval frequently surfaces a concluding *farʿ* while leaving its governing *shurūṭ* or *mawāniʿ* several pages earlier unretrieved. Without this gate, the model either emits an unqualified ruling—silently stripping away mandatory conditions—or hallucinates what "as preceded" means from pretraining priors rather than the author's text.
+
+### Stride-Based DOM Heading-Breadcrumb Injection for Shamela EPUBs
+
+**Technique:** Before ingesting the 554 Shamela EPUBs into Notebooks 01–07, run an XHTML pre-processor (e.g., via `BeautifulSoup`) that tracks the active heading stack (`<h1>`–`<h4>`: *Kitāb*, *Bāb*, *Faṣl*, or sect-refutation header) and injects a compact tag—`[LOC: H1 > H2 > H3]`—into the DOM **once every ~250 Arabic words** (at the next `<p>` boundary) rather than on every line.
+
+**Copy-Paste Skill Rule (`basic-islam`, `advanced-islam`, `radd-islam`):**
+> Verify the nearest `[LOC: ...]` tag within any retrieved chunk to confirm its governing *fiqh* chapter or refuted-sect scope before answering. Treat `[LOC: ...]` strictly as structural metadata; never include it inside verbatim Arabic quotations.
+
+**Failure Mode Prevented:** NotebookLM's fixed-window chunking routinely separates mid-chapter paragraphs—dense with anaphoric pronouns (*hādhā*, *al-madhkūr*) and implicit qualifiers—from their parent headings, causing rulings or refutations to be misattributed to the wrong condition or sect. Stride-based injection guarantees every retrieval chunk retains its governing structural scope without bloating short-paragraph Shamela EPUBs or distorting embedding similarity.
+
+### Pre-Audit Target-Span Lock and Misquotation Diff Gate
+
+When `radd-islam` audits an opponent quote, hadith citation, or non-Muslim scripture reference, enforce this copy-paste prompt rule before writing any refutation or verification summary:
+
+> **Rule:** Never normalize, complete, or retroactively number a cited text during auditing. First output two separated fields:
+> 1. `[QUOTED-AS-IS]`: Exact substring from the Notebook 07 chunk (preserving any variant wording, omissions, or absent chapter:verse/hadith numbers).
+> 2. `[AUDIT-ANCHOR]`: For hadith, the exact retrieved text and grading from `dorar.net` (or primary corpus chunks); for opponent texts or non-Muslim scriptures, only a verified parallel span retrieved within the corpus—otherwise output `[NO-PRIMARY-PARALLEL-IN-CORPUS]`.
+> Next, emit one diff label comparing the two: `[EXACT-MATCH]`, `[TRUNCATED-CONTEXT]` (omits a `sharṭ`, `istithnāʾ`, or surrounding clause), `[WORDING-DIVERGENCE]`, or `[UNVERIFIED-REFERENCE]`. Never merge `[AUDIT-ANCHOR]` wording into `[QUOTED-AS-IS]`.
+
+**Failure mode prevented:** Prevents *silent correction*—where the model subconsciously overwrites a misquoted hadith or altered scripture inside an opponent's or refuter's text with canonical wording from `dorar.net` or pretraining memory—which otherwise erases proof of *taḥrīf*/*batr* (truncation) or manufactures false strawman attributions.
+
+### Manāṭ-Keyed Istifṣāl Join Gate for Cross-Notebook Retrieval
+
+**Technique / Copy-Paste Rule:**
+Add this pre-synthesis gate to `radd-islam` and `advanced-islam`:
+> **ISTIFṢĀL JOIN GATE:** Never merge a refutation excerpt from Notebook 07 with a creed, hadith, or fatwa ruling from Notebooks 01–06 solely on a shared surface term (*mujmal*). Before synthesis, build a two-column join check: (1) extract the exact *istifṣāl* sub-branches (*taqsīm al-maʿānī*) and specialist caveats (*quyūd*: intent, knowledge-state, linguistic vs. *sharʿī* usage, *ḥujjah* conditions) from Notebooks 01–06; (2) verify which exact sub-branch and *qayd* the Notebook 07 passage targets. If Notebook 07 lacks an explicit *qayd* or addresses a narrower *manāṭ* (effective legal/creedal basis), **block the join**—present the Notebook 07 excerpt strictly inside its narrow conditional scope and retain all 01–06 *quyūd* verbatim alongside the ruling.
+
+**Failure Mode Prevented:**
+Prevents **cross-notebook *manāṭ* collapsing**, where keyword-matched RAG synthesis fuses a targeted polemical condemnation in Notebook 07 with an unqualified textual proof or fatwa from Notebooks 01–06—turning a sub-branch-specific refutation into a blanket ruling across ambiguous terms and silently stripping specialist caveats.
