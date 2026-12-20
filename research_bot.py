@@ -23,7 +23,7 @@ TOPICS = [
     "Workflow design for separating Hanbali mu'tamad positions from contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee)",
     "Hadith verification (takhrij) and verbatim Arabic quote-checking protocols for AI tools",
     "Scholarly talab al-'ilm methodology translated into concrete AI verification checks",
-    "Structuring a 7-notebook NotebookLM Islamic research system (554 primary EPUB sources, Notebooks 01–06 plus Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
+    "Structuring a 7-notebook NotebookLM Islamic research system (801 primary EPUB sources, Notebooks 01–06 plus Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
     "Auditing opponent quotes, hadith citations, and non-Muslim scripture references in RAG/NotebookLM refutations without hallucination or strawmanning (radd-islam workflow)",
     "Enforcing istifṣāl (clarifying ambiguous terms before ruling) and preserving academic-specialist caveats when cross-referencing Notebook 07 against primary creed/hadith notebooks (01–06)",
 ]
@@ -115,7 +115,7 @@ def run_research():
 You are upgrading an AI-assisted Islamic research workflow grounded in the Qur'an, authentic Sunnah (verified via dorar.net), Athari aqeedah, classical Hanbali fiqh, and fatwas from Ibn Baz, Ibn Uthaymeen, al-Fawzan, and the Permanent Committee.
 
 System architecture context:
-- 7-notebook NotebookLM corpus (554 total primary .epub sources), including Notebook 07: "07 — Refutations, Sects & Religions" (63 EPUBs / 49 vetted classical & contemporary Athari refutation works covering Christianity, Judaism, Shi'a/Rafidah, Hadith rejectors, Jahmiyyah, Mu'tazilah, Ash'aris, Khawarij/Ibadiyyah, Sufism/grave-worship, Batiniyyah, Qadariyyah, plus sects/ideologies encyclopedias).
+- 7-notebook NotebookLM corpus (801 total primary .epub sources: NB 01: 222, NB 02: 96, NB 03: 114, NB 04: 143, NB 05: 58, NB 06: 84, NB 07: 84), including Notebook 07: "07 — Refutations, Sects & Religions" (84 EPUBs: classical & contemporary Athari refutations including Ibn Taymiyyah's al-Sarim al-Maslul & al-Tis'iniyyah, al-Harawi's Dhamm al-Kalam, al-Mu'allimi, Najdi rudud, Salih al-Fawzan, plus sects/ideologies encyclopedias).
 - Active skills: basic-islam, advanced-islam, and radd-islam (strict Athari/Hanbali zero-improvisation retrieval).
 
 Topic for this run: {topic}
