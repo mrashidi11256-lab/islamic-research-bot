@@ -1,3 +1,28 @@
+## Weekly Top Picks: 2026-12-20
+
+1. **Authority-Tier Prefixing & Two-Phase Catalog Scoping**
+Prefix EPUBs by tier (`[T1-CLASSICAL]` to `[T4-SURVEY]`) and pin a `00_CATALOG.md` index per notebook so queries first identify 3–5 primary files before retrieving with only those checked. This defeats NotebookLM survey crowding, where modern encyclopedias outrank dense classical works in saturated notebooks.
+
+2. **Thematic Kitāb-Sharding for Mega-Compendia**
+Split EPUBs exceeding 200,000 words (e.g., *Majmūʿ al-Fatāwā*, *al-Mughnī*) along top-level *Kitāb* headings into 100k–200k-word thematic shards before upload. This neutralizes NotebookLM's per-source passage cap, stopping decisive sub-topic rulings inside multi-volume works from losing top-k slots to shorter standalone epistles.
+
+3. **Pre-Chunking CSS-Span Delimitation for Interleaved Matn & Sharḥ**
+Run an XHTML preprocessor on Shamela commentaries to wrap styled *matn* spans in `«MATN»` delimiters and prepend a continuous `[MATN-ONLY]` chunk header. Because standard extractors strip CSS classes, this prevents silent voice conflation between base authors and commentators while restoring searchability to split *matn* clauses.
+
+4. **Notebook-Isolated Dual-Pass Extraction (Muʿtamad vs. Fatwā)**
+Split retrieval into two isolated lanes: Pass 1 queries only late Hanbali *muʿtamad* works (*al-Iqnāʿ*, *al-Muntahā*, and their commentaries—excluding *al-Sharḥ al-Mumtiʿ* and uncorroborated *Zād* clauses), while Pass 2 queries contemporary fatwas into a separate, non-editing block. Architectural isolation eliminates biographical bleed and *Zād*-deviation drift far more reliably than prompt-only separation rules.
+
+5. **Locator-First Generation Order (`[RAW_LOCATOR]`)**
+Force the model to emit a typed `[RAW_LOCATOR]` header (`VOL_PAGE`, `ENTRY_INDEX`, `HADITH_SCHEME`, `VERBATIM_HUKM`) strictly from retrieved chunks before writing prose, banning any citation absent from it. Generating locators first breaks autoregressive completion drift and stops sequential *athar* counters from being misread as page or *Ṣaḥīḥ* hadith numbers.
+
+6. **Clause-Level Ziyādah Diff & Anti-Talfīq Rule**
+Diff every corpus hadith verbatim against the exact graded `dorar.net` *matn*, isolating any added or altered operative words as `[Unverified Ziyādah/Variant]` for separate verification. This stops authenticity laundering—where a sound base narration silently validates a weak juristic or polemical addition—and prevents blended composite *mutūn*.
+
+7. **Dialectical Attribution Split (`Manṭūq`, `Lāzim`, `Fa-in Qīla`)**
+Tag every Notebook 07 opponent span strictly as `[MANṬŪQ]` (verbatim text), `[LĀZIM]` (refuter's deduced entailment), or `[FA-IN QĪLA]` (hypothetical rebuttal frame) before synthesis. Because chunking frequently clips framing particles (`yalzamuhum`, `fa-in qīla`), this prevents strawman refutations that turn a scholar's logical inference into an opponent's explicit quote.
+
+---
+
 ## Weekly Top Picks: 2026-12-14
 
 1. **Matn-Tahqiq Structural Ingestion Splitter**  
