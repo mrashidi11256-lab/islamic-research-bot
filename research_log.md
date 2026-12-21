@@ -829,3 +829,76 @@ Add this pre-synthesis gate to `radd-islam` and `advanced-islam`:
 
 **Failure Mode Prevented:**
 Prevents **cross-notebook *manāṭ* collapsing**, where keyword-matched RAG synthesis fuses a targeted polemical condemnation in Notebook 07 with an unqualified textual proof or fatwa from Notebooks 01–06—turning a sub-branch-specific refutation into a blanket ruling across ambiguous terms and silently stripping specialist caveats.
+
+## Run: 2026-12-21
+
+### Chain-Scoped Verdict Quarantine (Isnād ≠ Matn) for Takhrīj
+
+When extracting *takhrīj* verdicts from `dorar.net` or primary EPUBs, enforce a strict three-tier verdict taxonomy before generating any citation:
+1. **Whole-Hadith (`Ḥukm ʿalā al-Ḥadīth`)**: `صحيح`, `حسن`, `ضعيف`, `موضوع`.
+2. **Chain-Only (`Ḥukm ʿalā al-Isnād`)**: `إسناده صحيح`, `إسناده حسن`, `رجاله ثقات`, `رجاله رجال الصحيح`.
+3. **Exception-Bound (`Muqayyad`)**: verdicts carrying scope qualifiers such as `دون قوله...`, `بهذا السياق`, or `صحيح لغيره`.
+
+**Copy-Paste Rule (`basic-islam` / `advanced-islam` / `radd-islam`):**
+> "Never promote a Tier-2 chain verdict (`إسناده صحيح`, `رجاله ثقات`) to a Tier-1 hadith ruling (`صحيح`). Quote the *muḥaddith*'s exact Arabic *ḥukm* verbatim, retaining every trailing exception (`دون...`) or defect note (`علة`/`انقطاع`/`شذوذ`). If only Tier-2 exists, explicitly state that the *matn* remains unverified for *ʿilal* and *shudhūdh*."
+
+**Failure Mode Prevented:**
+LLMs routinely strip `إسناده` or `رجاله ثقات` to report a narration as unconditionally "Ṣaḥīḥ," and truncate trailing *istithnāʾ* clauses (`دون قوله...`). In *muṣṭalaḥ al-ḥadīth*, sound narrators do not preclude *inqiṭāʿ*, *tadlīs*, *shudhūdh*, or an unauthentic *ziyādah*—preventing your workflow from certifying defective chains or rejected wording as authentic Sunnah.
+
+### Muqaddimah-Keyed Iṣṭilāḥ Decoding Gate
+
+In classical *ṭalab al-ʿilm*, a student never interprets technical labels (*muṣṭalaḥāt*) in a text until verifying the author’s self-defined conventions in its *muqaddimah*—for example, whether *muttafaq ʿalayh* in a specific ḥadīth compilation includes Aḥmad alongside the *Ṣaḥīḥayn*, or how a Ḥanbalī work defines *al-aṣaḥḥ*, *riwāyatān*, or *qawlān*.
+
+**Copy-paste verification rule:**
+> Before interpreting any consensus tag, grading label, or *tarjīḥ* formula from a retrieved chunk, query that same EPUB’s *Muqaddimah* / *Khuṭbat al-Kitāb* for the author’s explicit *iṣṭilāḥ* definitions. Attach the definition as a mandatory header (`[Iṣṭilāḥ-Key: <Work> | <Term> = <Author-Definition>]`). If no front-matter definition is found in the EPUB, mark the term `Book-Convention Unverified` and forbid substituting a generic *muṣṭalaḥ* or *uṣūl* textbook definition.
+
+**Failure mode prevented:**
+Eliminates **Generic-Glossary Overwrite**, where the model projects standard textbook meanings onto specialized authorial shorthand across 801 diverse EPUBs, silently misattributing ḥadīth collectors, consensus claims, or *madhhab* preponderance.
+
+### Post-Snippet `Istidrāk` & Pivot Tail-Probe
+
+**Technique / Copy-Paste Rule:**  
+In `advanced-islam` and `radd-islam`, treat any NotebookLM snippet supporting a *ḥukm* or *radd* as provisional until it passes a **Tail-Probe** on its parent EPUB. Add this verification rule to your retrieval prompt:
+
+> *"For every cited passage establishing a ruling, creed point, or refutation, run a scoped follow-up on that single source alone: retrieve the exact paragraph immediately following the snippet's closing words. Scan for reversal, restriction, or reply markers (`لٰكن`, `إلّا`, `والصحيح`, `والصواب`, `والجواب`, `مرجوح`, `في رواية`). If present, supersede or qualify the initial snippet before synthesis."*
+
+**Failure Mode Prevented:**  
+Classical Hanbali compendia and NB 07 refutations (such as Ibn Taymiyyah's *al-Tisʿīniyyah* or *al-Ṣārim al-Maslūl*) routinely present an opponent's proof, a *marjūḥ* view, or an unqualified ruling for several paragraphs before pivoting in the next block. Because NotebookLM retrieves top-k chunks by semantic similarity to the query, it often surfaces the pre-pivot chunk while omitting the continuation, causing the workflow to attribute a refuted, opponent-held, or conditionalized position directly to an Athari/Hanbali authority.
+
+### Parametric Recension-Substitution & Retro-Translation Ban
+
+In `radd-islam` workflows using Notebook 07, classical and contemporary Athari refutations frequently quote non-Muslim scriptures or foreign-language sectarian treatises via specific Arabic translations or medieval *naql*. LLMs routinely overwrite these passages with memorized standard editions.
+
+**Copy-Paste Rule:**
+> When extracting non-Muslim scripture or translated opponent texts from NB 07, enforce a strict Recension Lock: (1) **Zero Recension Swapping**—never normalize, "correct," or replace the retrieved Arabic wording with memorized standard translations (e.g., Van Dyck, KJV, ESV); (2) **Zero Synthetic Coordinates**—never backfill `Chapter:Verse` or modern pagination absent from the retrieved span; mark missing locators `[Coordinate Unspecified in Source]`; (3) **Literal Gloss Only**—when outputting in English, translate the exact retrieved Arabic wording tagged `[Gloss of Cited Arabic Text]` rather than pasting a pre-trained English scripture translation.
+
+**Failure Mode Prevented:**
+Prevents **retro-translation drift and phantom strawmanning**, where parametric scripture weights silently alter the exact wording or versification that the Athari scholar actually critiqued—making a valid textual refutation appear mismatched, misquoted, or fabricated.
+
+### Sense-Partitioned Query Routing for Equivocal Terms (`Alfāẓ Mujmalah`)
+
+**Technique / Rule (for `radd-islam` & `advanced-islam`):**
+Before cross-referencing an equivocal or polemically contested term between Notebook 07 and Notebooks 01–06, block bare-headword multi-notebook queries and enforce a pre-retrieval sense-partition gate:
+
+```
+RULE: When a Notebook 07 source treats a term as mujmal (equivocal) or applies tafṣīl (distinction), partition it BEFORE querying NB 01–06:
+- [S1: Affirmed sense] — concrete Sharʿī/lughawī meaning consistent with Athari creed.
+- [S2: Negated sense] — innovated kalāmī/sectarian meaning refuted in NB 07.
+- [S3: Specialist caveats] — intent, context, or threshold conditions stated by the NB 07 scholar.
+Query NB 01–06 ONLY with the disambiguated phrasing of [S1], never the bare contested label. In final synthesis, prohibit any unqualified ḥukm on the bare term; render [S1], [S2], and [S3] separately with their notebook provenance.
+```
+
+**Failure Mode Prevented:**
+Prevents **Equivocation Collapse** during cross-notebook synthesis—where querying a bare contested term causes NB 07's refutation of `[S2]` to falsely indict valid Salaf/hadith usages (`[S1]`) in NB 01–06, or causes NB 01–06's affirmation of `[S1]` to strip away NB 07's refutation and specialist caveats (`[S3]`).
+
+### Triple-Key Arabic Index with Immutable Payload Isolation
+
+At Shamela EPUB ingestion, never overwrite chunk text with normalized strings. Store each chunk as an **immutable display payload** (preserving exact original *tashkīl*, *shaddah*, and Qurʾānic *rasm*) paired with three retrieval-only keys:
+
+1. **Coarse Key (First-Stage Recall):** Strip all *ḥarakāt*, *tanwīn*, and *tatwīl*; fold `أ/إ/آ→ا`, `ى→ي`, `ة→ه`; and apply a *Rasm-ʿUthmānī-to-Imlāʾī* lookup (resolving dagger *alif* `ٰ` and classical spellings like `الصلوة→الصلاة`, `الربوا→الربا`).
+2. **Shaddah–Hamzah Key (Re-Ranking):** Strip short vowels (`َ ُ ِ ْ`) but preserve **shaddah (`ّ`)** and explicit *hamzah* forms (`أ/إ/ؤ/ئ/ء`).
+3. **Exact Vocalized Key (Boost):** Unmodified Unicode string for exact-orthography matches.
+
+Pass **only** the immutable payload into the LLM prompt; discard all keys after ranking.
+
+**Failure mode prevented:** Eliminates zero-recall when unvocalized queries hit heavily vocalized classical EPUBs or *Rasm ʿUthmānī* citations, while preventing re-ranking collapse of consonantal homographs distinguished by gemination or *hamzah* (e.g., `سُنَّة` vs. `سَنَة`, `جَنَّة` vs. `جُنَّة`), and ensuring stripped/normalized artifacts never contaminate quoted rulings or Qurʾānic text.
