@@ -902,3 +902,70 @@ At Shamela EPUB ingestion, never overwrite chunk text with normalized strings. S
 Pass **only** the immutable payload into the LLM prompt; discard all keys after ranking.
 
 **Failure mode prevented:** Eliminates zero-recall when unvocalized queries hit heavily vocalized classical EPUBs or *Rasm ʿUthmānī* citations, while preventing re-ranking collapse of consonantal homographs distinguished by gemination or *hamzah* (e.g., `سُنَّة` vs. `سَنَة`, `جَنَّة` vs. `جُنَّة`), and ensuring stripped/normalized artifacts never contaminate quoted rulings or Qurʾānic text.
+
+## Run: 2026-12-22
+
+### Mandatory `Mukhassiṣ / Muqayyid / Nāsikh` Counter-Sweep
+
+In classical *ṭalab al-ʿilm*, deriving a ruling from a single apparent proof without checking for qualifiers is methodological negligence. Enforce a two-pass retrieval rule in `advanced-islam` and `radd-islam`: after Pass 1 retrieves a primary *dalīl* (ayah or verified hadith), Pass 2 must run a counter-probe across the *Tafsīr*, *Ḥadīth Shurūḥ*, and *Fiqh* notebooks before drafting *istidlāl*.
+
+**Copy-Paste Rule:**
+> "Before finalizing any ruling or refutation anchored in a general (`ʿāmm`) or unqualified (`muṭlaq`) text, execute a mandatory counter-query pairing the core Arabic terms of the proof with qualifier markers (`يخصه` OR `مقيد بـ` OR `نسخه` OR `محمول على` OR `مشروط بـ` OR `استثناء`). Output a `Qualifier Audit` line stating either the retrieved restriction with its source locator or `No qualifier found in retrieved corpus`."
+
+**Failure Mode Prevented:**
+Prevents *dhāhirī* cherry-picking and truncated *istidlāl*, where NotebookLM surfaces a broad, dramatic proof-text (or a sectarian prooftext in NB 07) while omitting an adjacent *mukhassiṣ* (specifier), *muqayyid* (qualifier), or *nāsikh* (abrogator) housed in another book or chapter.
+
+### Trailing-Index (`Kashshāf`) & Bibliography Purge
+
+Shamela EPUBs—especially encyclopedias in NB 07 and multi-volume works in NB 01–06—append dense back-matter indices (`فهرس الأعلام`, `فهرس الفرق`, `فهرس المصادر والمراجع`, `فهرس الموضوعات`). Because these pages pack dozens of proper nouns, sect labels, and book titles into single chunks, NotebookLM's retriever frequently ranks them above actual prose discussions.
+
+**Technical Method:**
+Before ingestion, run an OPF-spine tail-filter on each EPUB: scan trailing XHTML spine items after the main body and strip files whose top-level heading matches index or bibliography headers (`فهرس`, `كشاف`, `ثبت المصادر`, `المراجع`), preserving only body chapters and their original page anchors.
+
+**Copy-Paste Prompt Rule (for `radd-islam` / `advanced-islam`):**
+> `INDEX-EXCLUSION RULE: Discard any retrieved snippet originating from a back-matter index (فهرس/كشاف) or bibliography (المصادر/المراجع). Never treat a book title, sect name, or scholar appearing in an index or reference list as substantive evidence, endorsement, or refutation.`
+
+**Failure Mode Prevented:**
+Prevents **top-$k$ slot starvation** (where keyword-dense index pages crowd out actual Athari *istidlāl* inside large 84–222 source notebooks) and **index-adjacency conflation** (mistaking adjacent entries in a bibliography or *fihris* for a doctrinal link or attribution).
+
+### Polemical Evidence-Role Partition (`Iḥtijāj` vs. `Ilzām`) Gate
+
+Classical refutations in Notebook 07 often cite weak narrations or non-Muslim scriptures *concessively* (`ilzām`) alongside affirmed proofs (`iḥtijāj`). Add this copy-paste rule to `radd-islam`:
+
+> **Evidence-Role & External-Canon Rule:** Before auditing any hadith, opponent quote, or scripture reference in NB 07, tag its role:
+> - `[IḤTIJĀJ]` (Affirmed Proof): Relied upon as binding Islamic evidence; must pass `dorar.net` verification.
+> - `[ILZĀM]` (Concessive Premise): Quoted from the opponent’s corpus to expose contradiction. Check `dorar.net` on `[ILZĀM]` hadiths only to label their Sunni grade—never discard an `[ILZĀM]` refutation solely because the opponent’s proof-text is weak, and never promote `[ILZĀM]` citations to `[IḤTIJĀJ]` proof.
+> - For non-Muslim scriptures or sectarian books absent from the 801 EPUBs, audit only the NB 07 excerpt verbatim and tag missing context `[EXTERNAL_CANON_UNAVAILABLE]`; never reconstruct surrounding verses or pages from parametric memory.
+
+**Failure mode prevented:** Prevents elevating concessive opponent citations into Athari proof, falsely rejecting valid *ilzām* arguments during `dorar.net` filtering, and hallucinating unretrieved biblical or sectarian context.
+
+### Cross-Disciplinary Register Firewall (`Iṣṭilāḥ al-Fann`)
+
+**Copy-Paste Rule (for `radd-islam` and `advanced-islam`):**
+Before synthesizing NB 07 passages alongside NB 01–06, tag every shared or contested Arabic term with `[NB | Discipline (ʿAqīdah / Radd-Kalām / Tafsīr / Ḥadīth / Uṣūl-Fiqh) | Operational Sense | Specialist Caveat]`.
+1. **Sense-Match Gate:** Never allow an NB 07 passage to refute, qualify, or reinterpret an NB 01–06 citation (or vice versa) based solely on shared Arabic wording; cross-notebook linkage requires matching **Operational Sense**, not merely matching lexemes.
+2. **Forced *Istifṣāl* Fork:** When disciplines or operational senses diverge, block any unitary ruling and output an explicit *istifṣāl* split—presenting the valid sense with its NB 01–06 specialist caveats separately from the condemned sense in NB 07.
+
+**Failure Mode Prevented:**
+Prevents **cross-disciplinary semantic equivocation and caveat erasure**—where the model merges an NB 07 creedal refutation of a *kalāmī* or sectarian usage (e.g., *taʾwīl*, *qiyās*, *raʾy*, or *ʿaql* in theology) onto legitimate, caveated uses of the identical term in tafsīr, hadith commentary, or Hanbali
+
+### Pre-Chunking XHTML Footnote-Anchor Binding & Vector Exclusion
+
+**Technique:**
+In Shamela EPUBs, footnotes are commonly dumped at the bottom of each XHTML spine file and linked only via `<a href="#...">` tags. Before chunking, run a DOM resolver on every XHTML file:
+1. Resolve each inline footnote `<a href>` to its target node and strip the footnote block from the linear body stream so it is never chunked in isolation.
+2. Classify each resolved footnote—using EPUB span classes or editorial markers—into `author_fn` vs. `muhaqqiq_fn` and attach it as structured, **non-embedded** metadata on the exact parent matn chunk containing its anchor.
+3. Strip inline footnote numerals from the indexed/embedded matn text while preserving them in the immutable display payload.
+
+**Failure Mode Prevented:**
+Prevents token-based chunkers from orphaning end-of-file footnotes away from the matn clauses they qualify, and stops *muḥaqqiq* editorial notes from polluting primary matn embeddings. Without this, RAG retrieval routinely surfaces unanchored gradings or misattributes modern editorial commentary—especially in dense refutation works—to the classical author.
+
+### Intra-Source Snippet Isolation for Locators and Gradings
+
+**Copy-Paste Rule (for `basic-islam`, `advanced-islam`, `radd-islam`):**
+> **Sealed-Snippet Binding:** Treat every retrieved passage or `dorar.net` entry as a sealed unit. **Never** transfer a volume (`ج`), page (`ص`), hadith number, or grading (`حكم`) from Snippet A to a quote or hadith in Snippet B—even if both come from the same EPUB.
+> 1. **Partial-Locator Lock:** If a snippet gives `ص [Y]` without an explicit volume in that contiguous span, output `vol: [UNSTATED_IN_SPAN], p. [Y]`; never borrow `ج` from another snippet or memory.
+> 2. **Co-Span Grading Lock:** Emit a grading only when the hadith text and its explicit grading appear in the same unbroken snippet (or matching `dorar.net` record); otherwise output `[UNGRADED_IN_SPAN]`.
+
+**Failure Mode Prevented:**
+In multi-volume Shamela EPUBs across Notebooks 01–07, NotebookLM frequently returns non-contiguous excerpts from the same book—one carrying a volume header or a grading for another narration, and another carrying only a page marker. Without snippet isolation, models cross-link tokens across disjoint spans of the same source, fabricating composite citations (`[X]/[Y]`) and grafting authentic gradings onto ungraded hadiths.
