@@ -969,3 +969,75 @@ Prevents token-based chunkers from orphaning end-of-file footnotes away from the
 
 **Failure Mode Prevented:**
 In multi-volume Shamela EPUBs across Notebooks 01–07, NotebookLM frequently returns non-contiguous excerpts from the same book—one carrying a volume header or a grading for another narration, and another carrying only a page marker. Without snippet isolation, models cross-link tokens across disjoint spans of the same source, fabricating composite citations (`[X]/[Y]`) and grafting authentic gradings onto ungraded hadiths.
+
+## Run: 2026-12-23
+
+### Anthology-vs-Standalone Deduplication & Single-Witness Canonicalization
+
+**Technique & Rule:**
+Across an 801-EPUB Shamela corpus—especially Notebook 07 (Najdi *rudūd*, Ibn Taymiyyah treatises) and contemporary fatwa collections—identical epistles and fatwas frequently appear both as standalone EPUBs and inside mega-anthologies (*majāmīʿ*). Before indexing, run a text-overlap audit across notebooks to map duplicate works and designate one canonical EPUB per text (preferring standalone critical editions). Strip redundant chapters from anthology EPUBs before upload, or enforce this runtime rule in `advanced-islam` and `radd-islam`:
+
+> **SINGLE-WITNESS LOCK:** When multiple retrieved snippets share identical core wording across a standalone EPUB and a *majmūʿ*/collected-works EPUB, collapse them into **one single witness**. Cite only the designated canonical edition's locator; never present reprinted duplicates as independent corroboration or merge their volume/page numbers.
+
+**Failure Mode Prevented:**
+Prevents NotebookLM's top-*k* retrieval budget from being crowded out by multiple reprints of the exact same treatise (which starves distinct scholars of context slots), eliminates artificial consensus/corroboration inflation in refutations and fatwa syntheses, and blocks cross-edition locator splicing.
+
+### Closed-Corpus Absence vs. Fabrication Gate (Opponent & Scripture Audit)
+
+**Technique:**
+In `radd-islam`, enforce a three-state provenance tag before auditing any opponent quote, hadith citation, or non-Muslim scripture reference:
+1. `[VERIFIED-PRIMARY]`: Exact wording/grading verified in `dorar.net` (for hadith) or an original primary work in NB 01–07.
+2. `[MEDIATED-VIA-RADD]`: Opponent quote or non-Muslim scripture appears *only* inside an NB 07 refutation/encyclopedia; attribute it strictly to the NB 07 work as the transmitting source, not as direct verification of the opponent’s edition.
+3. `[UNVERIFIED-OUT-OF-CORPUS]`: Zero verbatim hits in NB 01–07 and `dorar.net`.
+
+**Copy-Paste Prompt Rule:**
+> "When an opponent quote or non-Muslim scripture returns no match in NB 01–07, tag it `[UNVERIFIED-OUT-OF-CORPUS]` and do not declare it fabricated or non-existent unless a primary Athari authority in NB 07 explicitly documents the fabrication, or `dorar.net` establishes `lā aṣla lahu` for an alleged hadith. Never verify out-of-corpus references from parametric memory; refute only the theological claim using verified Qur'an, Sunnah, and NB 01–07 sources."
+
+**Failure Mode Prevented:**
+Prevents the **Closed-World Refutation Fallacy**—falsely accusing an opponent of fabricating a genuine quotation merely because their primary book or scripture edition is absent from the 801-EPUB corpus—while blocking parametric hallucination and mislabeling mediated NB 07 citations as primary-source audits.
+
+### Pre-Ruling `Istifṣāl` Branching & Specialist-Caveat (`Qayd`) Lock
+
+**Rule (add to `radd-islam` and `advanced-islam`):**
+When cross-referencing Notebook 07 (refutations and sects/ideologies encyclopedias) with primary creed/hadith/fiqh notebooks (01–06), enforce a two-part synthesis lock before issuing any ruling (`ḥukm`):
+1. **Mandatory `Istifṣāl` Gate:** If a queried term or premise admits both an Athari-affirmed sense and an innovated/philosophical sense, suppress any binary verdict until you render two explicit branches: **(a) Affirmed sense (`ḥaqq`)** anchored to NB 01–06 primary proofs, and **(b) Refuted sense (`bāṭil`)** anchored to NB 07.
+2. **Non-Strippable Caveat (`Qayd`) Retention:** Extract and preserve verbatim every academic-specialist qualifier from NB 07—such as sectarian phase distinctions (early vs. later adherents), disputed book/view attributions, or methodological scope limits—inside a mandatory `Caveat:` block beside the NB 01–06 cross-reference. Synthesis prompts must never delete these caveats as "hedging."
+
+**Failure mode prevented:** Prevents the LLM from collapsing nuanced NB 07 polemical or encyclopedic entries into flat, unconditional rulings—eliminating false *takfīr/tabdīʿ* on valid senses, anachronistic leveling of distinct sectarian eras, and uncritical citation of disputed attributions alongside established NB 01–06 creed.
+
+### Fatwa Q&A (`Suʾāl–Jawāb`) Atomic Binding and Sub-Chunk Prefixing
+
+In fatwa compendia (Ibn Bāz, Ibn ʿUthaymīn, al-Lajnah al-Dāʾimah, *Majmūʿ al-Fatāwā*), Shamela EPUBs routinely split the question (`س` / `السؤال` / `وسئل`) and answer (`ج` / `الجواب` / `فأجاب`) across separate `<p>` tags. Naive token-window chunkers—including NotebookLM's internal splitter—often sever the ruling from its factual scenario.
+
+**Technique (Pre-Ingestion EPUB DOM Pass):**
+1. Normalize a shadow copy of each `<p>` (strip *tashkīl* and *tatwīl*) to detect Q&A transitions matching `^(?:س\s*\d*\s*[:\-–]|السؤال|و?سئل)` paired with subsequent `^(?:ج\s*\d*\s*[:\-–]|الجواب|ف?أجاب)`.
+2. Fuse the Question `<p>` and its Answer `<p>` node(s) into an atomic block delimited with explicit `[سؤال:]` and `[جواب:]` tags so short fatwas never split mid-pair.
+3. If a single fatwa exceeds the chunk ceiling (e.g., >800 tokens), split only between Answer paragraphs and prepend a condensed `[سؤال مرجعي: <first 40 words of question>]` header to each trailing answer chunk.
+
+**Failure Mode Prevented:**
+Prevents *Orphaned-Answer Inversion*, where a retrieved ruling chunk loses the question's qualifying conditions (*manāṭ*) or bleeds into the adjacent fatwa's question.
+
+### Conditional Citation Templates & Negative Contrastive Pairs
+
+Rigid output schemas (e.g., `Book (Vol/Page) — Graded [X] by [Scholar]`) create autoregressive slot-completion pressure, pushing the model to fabricate missing coordinates or gradings just to satisfy the pattern. Replace fixed citation templates in `basic-islam`, `advanced-islam`, and `radd-islam` with **conditional field omission** plus an explicit **`BAD` vs. `GOOD` contrastive pair**:
+
+```text
+CITATION SCHEMA RULE:
+Omit any citation slot absent from the retrieved NotebookLM snippet or dorar.net output; never fill ج/ص or hadith verdicts from memory to complete a layout. Fall back strictly to retrieved structural headers (كتاب/باب).
+
+- BAD (slot-filling): Adding "(ج X / ص Y)، صححه الألباني" when the retrieved text only states "رواه أحمد".
+- GOOD (faithful omission): "عزاه المصنف إلى مسند أحمد؛ لم يرد رقم الجزء/الصفحة أو حكم حديثي في النص المستخرج أو نتيجة dorar.net."
+```
+
+**Failure mode prevented:** Eliminates template-driven fabrication, where an LLM converts bare classical attributions (e.g., *"رواه أبو داود"*) into forged volume/page coordinates or memorized *taṣḥīḥ* verdicts solely to avoid leaving empty slots in a rigid markdown citation format.
+
+### Intra-Paragraph Pivot Splitting (`Naql` vs. `Tarjīḥ`)
+
+Contemporary Hanbali commentaries and fatwas (e.g., *al-Sharḥ al-Mumtiʿ*) frequently state the *madhhab* position and override it within the same paragraph. Add this copy-paste parsing rule to your extraction prompt:
+
+> **Pivot-Split & Authority-Isolation Rule:**
+> 1. Scan every retrieved contemporary passage for epistemic pivot markers separating madhhab narration (`المذهب` / `عند الحنابلة` / `قول الأصحاب`) from personal preference (`والصحيح` / `والراجح` / `والأقرب` / `والذي يظهر`).
+> 2. Split the passage at the pivot into two immutable slots: `[REPORTED_MADHHAB]` (pre-pivot; cross-check against classical *mutaʾakhkhirūn* texts) and `[PERSONAL_TARJĪḤ]` (post-pivot; attributed solely to that scholar).
+> 3. **No-Averaging Lock:** Never merge Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, and the Permanent Committee into a single "contemporary position." Output each authority's `[PERSONAL_TARJĪḤ]` separately and flag intra-group divergence.
+
+**Failure Mode Prevented:** Eliminates bidirectional misattribution in single-chunk retrieval—preventing the model from projecting a scholar's post-pivot *ikhtiyār* (often following Ibn Taymiyyah) onto the Hanbali *muʿtamad*, mistaking their *madhhab* narration for their personal fatwa, or flattening genuine disagreements among the four contemporary authorities into a false consensus.
