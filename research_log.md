@@ -1041,3 +1041,63 @@ Contemporary Hanbali commentaries and fatwas (e.g., *al-Sharḥ al-Mumtiʿ*) fre
 > 3. **No-Averaging Lock:** Never merge Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, and the Permanent Committee into a single "contemporary position." Output each authority's `[PERSONAL_TARJĪḤ]` separately and flag intra-group divergence.
 
 **Failure Mode Prevented:** Eliminates bidirectional misattribution in single-chunk retrieval—preventing the model from projecting a scholar's post-pivot *ikhtiyār* (often following Ibn Taymiyyah) onto the Hanbali *muʿtamad*, mistaking their *madhhab* narration for their personal fatwa, or flattening genuine disagreements among the four contemporary authorities into a false consensus.
+
+## Run: 2026-12-24
+
+### Secondary-Transmission Quarantine (`Naql bi-l-Wāsiṭah`) for External Texts
+
+**Technique / Copy-Paste Rule:**
+In Notebook 07 (`07 — Refutations, Sects & Religions`), refutation works and encyclopedias frequently quote opponent treatises, non-Muslim scriptures, and hadiths secondhand. Never collapse a secondhand mention into a direct primary-source verification. Add this mandatory gate to the `radd-islam` system prompt:
+
+> `SECOND-HOP QUARANTINE: Whenever an opponent quote, non-Muslim scripture reference, or hadith appears only inside a secondary refutation or encyclopedia in NB 07—and is not directly retrieved from a standalone primary source in NB 01–07 or verified via dorar.net (for hadiths)—you MUST tag it as: [Reported via: <NB 07 Source>; primary text not directly inspected]. Never cite the underlying external book, verse, or hadith grading as directly audited, and never reconstruct missing context from memory.`
+
+**Failure Mode Prevented:**
+Prevents **citation laundering** and **retroactive strawmanning**—where the model reads a paraphrased, abridged, or polemically framed excerpt inside a refutation and attributes it directly to the opponent's original book, a Biblical/sectarian text, or an authenticated Sunnah collection, or silently "fills in" unverified verse numbers and gradings from parametric memory.
+
+### Composite-Term Decomposition & Verdict-Tier Isolation
+
+When cross-referencing Notebook 07 against Notebooks 01–06, compound or contested labels often bundle valid Sharʿī meanings with refuted innovations. Add this **Copy-Paste Routing Rule** to `advanced-islam` and `radd-islam`:
+
+> **Rule (`Istifṣāl al-Murakkab`):** Never query or rule on a composite ideological, sectarian, or theological label as a single unit. First, decompose the term into atomic sub-propositions (`P1, P2, ...`) representing its distinct possible meanings or practices. Second, verify each `Pn` independently in NB 01–06 before querying NB 07. Third, map NB 07’s refutation and specialist verdict tier—explicitly preserving distinctions such as valid linguistic/Sharʿī usage vs. *bidʿah*, *khaṭaʾ*, *shirk akbar*, or *shirk aṣghar*, alongside scholarly *mawāniʿ*—only to the exact `Pn` cited in the retrieved span. Output rulings per `Pn`, never as a blanket verdict on the umbrella label.
+
+**Failure Mode Prevented:** Stops **guilt-by-association over-refutation** and **verdict-tier flattening**, where an LLM retrieves a severe NB 07 polemic targeting one deviant sub-sense of a term and erroneously applies that same verdict tier to valid or nuanced sub-meanings established in NB 01–06.
+
+### Cross-Spine Sentence Re-Stitching & Page-Marker Polarity Binding
+
+**Technique (Pre-Chunking EPUB Pipeline):**
+1. **Spine-Concatenation Before Splitting:** Shamela EPUBs split long chapters across arbitrary `.xhtml` spine files, frequently severing an *isnād*, condition, or *fatwā* mid-sentence. Concatenate consecutive `.xhtml` bodies within the same chapter before boundary detection, while stripping non-lexical *kashīdah* (`U+0640`) only from the embedding copy.
+2. **Page-Marker Polarity Check:** Before stripping inline volume/page tags (e.g., `(ج/ص)` or `<span class="PageNumber">`) from the retrieval index, sample the first three TOC targets to determine marker polarity—whether the tag precedes (standard Shamela) or follows (PDF/OCR-converted EPUBs) its text.
+3. **Span-Range Metadata Lock:** Compute a `[vol:start_page–end_page]` range onto every chunk's metadata from the preceding and enclosed markers, then remove inline markers from the vector string while preserving the untouched original text in `payload.raw_matn`.
+
+**Failure Mode Prevented:**
+Prevents orphaned rulings caused by arbitrary EPUB file splits, off-by-one volume/page misattributions from inconsistent marker polarity, and vector-search degradation from mid-word *kashīdah* padding or embedded page numbers breaking Arabic n-grams.
+
+### Mandatory Null-Slot Schema & ʿAzw-vs-Ḥukm Prompt Rule
+
+Add this copy-paste block to `basic-islam`, `advanced-islam`, and `radd-islam` system prompts:
+
+> **CITATION & GRADING RULE:**
+> 1. Never convert source attribution (*ʿazw*, e.g., *"akhrajahu..."*) into an authenticity grading (*ḥukm*). Emit a grading only when an explicit verdict and named *muḥaddith* (or verified *dorar.net* result) appear verbatim in context; otherwise print `[GRADING_NOT_IN_CONTEXT]`.
+> 2. Never flatten nuanced verdicts (*muṣṭalaḥ* terms like *ṣāliḥ*, *fīhi naẓar*, or *sakatū ʿanhu*) into binary "Sahih/Da'if." Echo the exact Arabic grading phrase.
+> 3. Print volume, page, or hadith numbers only when copied character-for-character from a visible marker in the active chunk; if missing, print `[LOCATOR_ABSENT]` and cite only the visible book/chapter title.
+
+**Failure mode prevented:**
+Instructions demanding "authentic hadith and full citations" create *schema-completion pressure*. When a NotebookLM EPUB chunk lacks Shamela page delimiters or an author gives only *ʿazw* without a *ḥukm*, the LLM fills the expected slot by inventing plausible `vol/page` numbers or upgrading mere attribution into a fabricated grading. Explicit null tokens satisfy the prompt's formatting duty without hallucination.
+
+### Muntahā-Priority Concordance & Anti-Harmonization Delta Lock
+
+To prevent contemporary *fatāwā* from silently overwriting or blending with the Hanbali *muʿtamad*, enforce a two-step synthesis constraint in `basic-islam` and `advanced-islam` prompts:
+
+1. **Muntahā–Iqnāʿ Tie-Breaker:** Establish the classical *muʿtamad* from *Muntahā al-Irādāt*, *al-Iqnāʿ*, and their canonical commentaries (*Sharḥ al-Muntahā*, *Kashshāf al-Qināʿ*). Where *al-Muntahā* and *al-Iqnāʿ* diverge, log *al-Muntahā* as the primary *muʿtamad* and record *al-Iqnāʿ* as an internal divergence—never average them.
+2. **Copy-Paste Prompt Rule:**
+   > "Do not merge classical *muʿtamad* rulings and contemporary *fatāwā* into unified prose. List Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, and the Permanent Committee separately where retrieved, and tag each against the *muʿtamad* as `[ALIGNED]`, `[NON-MUʿTAMAD RIWĀYAH]` (minority Hanbali report or Ibn Taymiyyah *ikht
+
+### Elision-Marker (`إلخ` / `الحديث`) Auto-Completion Firewall
+
+**Technique & Copy-Paste Rule:**
+In preprocessing and RAG extraction, tag trailing truncation markers (`إلخ`, `الحديث`, `وذكر الحديث`, `...`) inside Arabic quotations as hard boundary stops. Enforce this system rule across `basic-islam`, `advanced-islam`, and `radd-islam`:
+
+> `TRUNCATION-STOP RULE: When a retrieved EPUB snippet truncates a hadith or classical quote using "إلخ", "الحديث", or ellipsis, reproduce ONLY the words physically present before the marker. NEVER auto-complete the omitted text from memory inside that quotation. If the full wording is required, run a separate lookup via dorar.net or a primary hadith EPUB, confirm an exact match on both the Ṣaḥābī narrator and mukhrij, and place the complete text in a distinct block labeled [UNTRUNCATED TEXT — SEPARATE VERIFIED SOURCE].`
+
+**Failure Mode Prevented:**
+Classical scholars (especially in Notebook 07 refutations and Hanbali fiqh manuals) routinely quote only the *maḥall al-shāhid* followed by `الحديث`. LLMs habitually "complete" truncated Arabic quotes from parametric memory, silently grafting wording from a different recension or *ṭarīq* onto the citing scholar's page and producing an unverified hybrid *matn*.
