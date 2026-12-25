@@ -1101,3 +1101,73 @@ In preprocessing and RAG extraction, tag trailing truncation markers (`إلخ`, 
 
 **Failure Mode Prevented:**
 Classical scholars (especially in Notebook 07 refutations and Hanbali fiqh manuals) routinely quote only the *maḥall al-shāhid* followed by `الحديث`. LLMs habitually "complete" truncated Arabic quotes from parametric memory, silently grafting wording from a different recension or *ṭarīq* onto the citing scholar's page and producing an unverified hybrid *matn*.
+
+## Run: 2026-12-25
+
+### Genre-Induced `Ikhtiṣār` Caveat-Backfill (`Taqyīd al-Muṭlaq`) Rule
+
+**Technique / Prompt Rule:**
+Sect encyclopedias and polemical abridgments in NB 07 often condense complex Athari discussions into terse, unqualified (`muṭlaq`) statements. Add this mandatory rule to `radd-islam` and `advanced-islam`:
+
+> *“Tag any NB-07 verdict lacking explicit semantic disambiguation (`istifṣāl`) or applicability conditions (`shurūṭ/mawāniʿ`) as `[UNQUALIFIED_SUMMARY]`. Before citing it, cross-query the exact equivocal term or doctrinal claim in NB 01–06 specifically for conditional qualifiers (`إن أراد...`, `أما إذا...`, `بشرط...`, `حكم النوع vs. المعين`). If NB 01–06 yields a restricting caveat (`qayd`) omitted in NB 07, apply `ḥaml al-muṭlaq ʿalā al-muqayyad`: subordinate the NB-07 statement inside the NB 01–06 conditional branches rather than presenting both as equal, parallel rulings.”*
+
+**Failure Mode Prevented:**
+Prevents retrieval synthesis from letting stripped-down NB-07 summaries override or dilute technical *istifṣāl* distinctions, *takfīr al-nawʿ vs. al-muʿayyan* boundaries, and *iqāmat al-ḥujjah* caveats preserved in primary creed, hadith, and fatwa sources (NB 01–06). It stops the model from flattening conditional scholarly precision into unqualified polemical generalizations.
+
+### Interwoven Matn–Sharḥ (Mamzūj) Span Tagging and Split-Lock
+
+In Shamela EPUBs of interwoven commentaries (*shurūḥ mamzūjah*—standard across Hanbali *fiqh* and Athari *ʿaqīdah* commentaries), the base *matn* appears mid-sentence inside the *sharḥ* via CSS classes (e.g., `<span class="matn">`) or distinct color styling. Standard EPUB-to-text chunkers strip these tags, merging two distinct authors into undifferentiated prose.
+
+**Technical Method & Prompt Rule:**
+1. **Pre-Chunking XHTML Transform:** Before chunking for NotebookLM ingestion, inspect each EPUB's CSS/inline styles for *matn*-designated spans and rewrite them with explicit lexical delimiters: `⟦MATN: ...⟧`.
+2. **Clause Split-Lock:** Configure your splitter never to break a chunk between an `⟦MATN: ...⟧` span and its immediately trailing commentary prior to the next `⟦MATN:⟧` marker or terminal punctuation.
+3. **Skill Prompt Rule:** *"Treat text inside `⟦MATN: ...⟧` strictly as the base author's wording and unmarked text as the commentator's (`shāriḥ`). Never attribute a `shāriḥ`'s restriction to the `matn` author or extract a `⟦MATN:⟧` clause detached from its trailing qualifier."*
+
+**Failure Mode Prevented:** Prevents *matn*–*shāriḥ* misattribution and stops token-window chunkers from severing a base clause from the commentator's immediately attached condition (*qayd*) or exception.
+
+### Numeral-Role Typing & Attribution-to-Grading Ban
+
+Add this copy-paste rule to `basic-islam`, `advanced-islam`, and `radd-islam` system prompts:
+
+> **Rule — Strict Numeral Typing & Explicit Grading Only:**
+> 1. Every digit in an output citation MUST carry the exact unit label from its retrieved snippet (`[hadith #]`, `[fatwa #]`, `[bāb #]`, `[vol./p.]`, or `[EPUB marker]`). Never convert an unlabeled number, hadith number, or fatwa number into a `vol/page` pair, and never treat adjacent numbers as `vol/page` unless explicitly linked by `/` or markers (`جـ`, `ص`). If `vol/page` is missing from the retrieved chunk, write `[page: unverified in snippet]`.
+> 2. Never infer a hadith grading from book prestige, polemical reliance, or bare `takhrīj` attribution (e.g., `akhrajahu Aḥmad` or `al-Bukhārī` without `fī Ṣaḥīḥihi` does not authorize `ṣaḥīḥ`). Output a grading ONLY if an explicit verdict (`ṣaḥīḥ`, `ḥasan`, `ḍaʿīf`, `mawḍūʿ`) appears verbatim in the source snippet or is returned via `dorar.net`; otherwise output `[grading: not stated in source; verify via dorar.net]`.
+
+**Failure mode prevented:** Stops "number-role drift" (LLMs repurposing hadith, fatwa, or section numbers into fabricated `vol/page` locators) and "prestige-induced grading hallucination" when classical works or fatwas cite narrations without stating a `ḥukm`.
+
+### Per-Authority Fatwā Matrix & Divergence-Lineage Tagging
+
+Do not collapse contemporary fatwas into a single `[CONTEMPORARY FATWĀ]` bucket. Enforce a fixed 5-slot output schema separating the classical *muʿtamad* from each contemporary authority individually, with an explicit lineage tag whenever a fatwa diverges:
+
+> **Copy-Paste Prompt Rule:**
+> Render rulings in five unmerged slots: (1) `Muʿtamad (Muntahā/Iqnāʿ)`, (2) `Ibn Bāz`, (3) `Ibn ʿUthaymīn`, (4) `al-Fawzān`, (5) `al-Lajnah al-Dāʾimah`. Populate each slot **only** from that authority's texts (output `NOT RETRIEVED` if absent). Append one mandatory tag to slots 2–5:
+> - `[AGREES: MUʿTAMAD]`
+> - `[DIVERGES: INTERNAL RIWĀYAH]` (adopts a non-*muʿtamad* Hanbali *wajh*/*riwāyah*)
+> - `[DIVERGES: IKHTIYĀR IBN TAYMIYYAH]`
+> - `[DIVERGES: EXTERNAL TARJĪḤ]`
+> - `[UNRESOLVED]`
+
+**Failure mode prevented:**
+Prevents **intra-fatwa homogenization and lineage flattening**, where retrieving one scholar's divergence (e.g., Ibn ʿUthaymīn adopting Ibn Taymiyyah's *ikhtiyār*) is presented as "the contemporary fatwa," masking another authority's adherence to the *muʿtamad* (commonly al-Fawzān or al-Lajnah) or misclassifying an internal non-*muʿtamad* Hanbali *riwāyah* as a break from the school.
+
+### Consonantal-Skeleton Word-Indexing and Tashkīl-Provenance Lock
+
+LLMs routinely overlook swapped Arabic proclitics (`و`/`ف`/`ب`/`ل`) due to subword tokenization and silently inject memorized diacritics (*tashkīl*) onto unvocalized Shamela EPUB excerpts—risking altered *iʿrāb* or passive/active voice.
+
+**Copy-Paste Prompt Rule:**
+> Before marking any Arabic hadith *matn* or classical quote as verbatim against a `dorar.net` or NotebookLM source:
+> 1. Strip diacritics from both candidate and retrieved witness into parallel unvocalized lines, numbering each space-delimited token (`[1]..[N]`).
+> 2. Verify 1:1 token count and exact *ḥarf* match (including proclitics, *hamzah* seats, and `ة/ه` or `ى/ي`); flag any divergence as `[NON-VERBATIM: diff at token X]`.
+> 3. **Tashkīl-Provenance Rule:** Output diacritics *only* if explicitly present on that exact token in the retrieved witness; never vocalize unvocalized EPUB text from parametric memory.
+
+**Failure Mode Prevented:** Eliminates tokenization-induced blindness to single-letter particle substitutions across *riwāyāt*, prevents silent modernization of classical *rasm*, and stops fabricated vocalization from corrupting grammatical, legal, or doctrinal readings in `advanced-islam` and `radd-islam` citations.
+
+### Intra-Author Rujūʿ (Retraction) & Chronological Supersession Gate
+
+In classical *ṭalab al-ʿilm*, attributing a settled view (*madhhab*) to a scholar requires verifying *ākhir al-amrayn*—checking for later retractions (*rujūʿ*) before finalizing *ʿazw* (attribution). Multi-volume fatwa and *rudūd* corpora mix early transcripts and settled works without chronological sorting.
+
+**Copy-Paste Prompt Rule:**
+> Before finalizing any attribution to a single scholar on a contested issue, run a mandatory *rujūʿ* sweep within that scholar’s texts pairing the ruling’s Arabic keywords with retraction markers (`رجعت`, `تراجعت`, `الذي يظهر الآن`, `استقر`, `أعدل عن`). If conflicting statements from the same scholar appear, inspect explicit retraction clauses or work/edition chronology. Tag any retracted view `[SUPERSEDED_QAWL]` and present only the latest verified position as settled. If sequence cannot be proven from the retrieved snippets, output `[CHRONOLOGY_UNVERIFIED]` and report both views without harmonizing or choosing one.
+
+**Failure Mode Prevented:**
+Prevents the AI from presenting an early, abandoned fatwa or transcript as a scholar's final stance when semantic search retrieves an older, heavily quoted volume over a brief later correction.
