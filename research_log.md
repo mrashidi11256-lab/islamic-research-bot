@@ -1171,3 +1171,71 @@ In classical *ṭalab al-ʿilm*, attributing a settled view (*madhhab*) to a sch
 
 **Failure Mode Prevented:**
 Prevents the AI from presenting an early, abandoned fatwa or transcript as a scholar's final stance when semantic search retrieves an older, heavily quoted volume over a brief later correction.
+
+## Run: 2026-12-26
+
+### Editorial-Bracket (`[...]`) Isolation & Author-vs-Editor Footnote Tagging
+
+**Technique & Prompt Rule:**  
+During Shamela EPUB pre-chunking, run a DOM/regex pass before embedding to separate *muḥaqqiq* (editor) interventions from the primary author's *matn*:
+1. **Inline Brackets:** Tag any span enclosed in `[...]` (excluding Shamela page markers) as `editor_interpolation`. Index a bracket-stripped copy for author-voice matching while preserving the raw bracketed text in the immutable display payload.
+2. **Footnote Provenance Split:** Classify extracted footnote nodes rather than treating all footnotes uniformly: footnotes marked with authorial signatures (`منه` / `حاشية المصنف` / `المؤلف`) receive `note_origin="author"` (linked as secondary author payload); footnotes containing manuscript collations or editorial *takhrīj* (`في نسخة` / `أخرجه` / `إسناده`) receive `note_origin="muhaqqiq"`.
+3. **Copy-Paste Rule:** *"Treat `[...]` spans inside classical matn as editorial reconstruction, not verbatim author text; never attribute `muhaqqiq` footnote glosses, gradings, or variant readings to the primary scholar."*
+
+**Failure Mode Prevented:**  
+Prevents chunkers and synthesis prompts from conflating modern editorial headings, supplied words, or manuscript-gap reconstructions (`[...]`) with classical Athari/Hanbali *matn*, and stops *muḥaqqiq* commentary from masquerading as the author's own words.
+
+### Autoregressive Deferral via Inline Keys and Post-Prose Verification Ledger
+
+**Technique / Copy-Paste Rule:**
+Add this rule to `basic-islam`, `advanced-islam`, and `radd-islam`:
+> **DEFERRED CITATION RULE:** Never write volume/page numbers or hadith gradings inline inside explanatory prose. Insert sequential keys (`[CITE-1]`, `[HADITH-1]`) instead. After concluding the prose, append a `Verification Ledger`. For each key, paste the *exact verbatim Arabic span* from the NotebookLM excerpt or `dorar.net` output first, and **only on the following field** extract the `Vol/Page` or `Grading` explicitly present inside that pasted span. If the pasted span lacks an explicit volume/page or grading word, write `OMITTED_IN_SOURCE`.
+
+**Failure Mode Prevented:**
+Prevents **autoregressive citation completion**. When models generate inline prose like *"Ibn Uthaymeen states in al-Sharḥ al-Mumtiʿ ("* or *"graded..."*, next-token probabilities strongly favor high-frequency parametric priors (plausible-looking volume/page pairs or default *ṣaḥīḥ* gradings) before retrieved metadata is verified. Forcing abstract keys in prose breaks mid-sentence completion momentum, while requiring the raw verbatim span *before* the extracted locator or grading field creates an attention-anchoring bottleneck that exposes missing metadata and blocks silent fabrication.
+
+### Pre-Tanqīḥ & Ikhtiyārāt Quarantine (`Muʿtamad` Whitelist)
+
+Contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee) regularly adopt positions from pre-*tanqīḥ* Hanbali works (e.g., *al-Mughnī*, *al-Furūʿ*) or independent Hanbali *ikhtiyārāt* (Ibn Taymiyyah, Ibn al-Qayyim), or frame the *madhhab* via *Zād al-Mustaqniʿ*—all of which can diverge from the settled late-*madhhab* *muʿtamad*.
+
+**Copy-Paste Rule:**
+> Populate the **Hanbali Muʿtamad** slot exclusively from `Tier-1 Post-Tanqīḥ` sources (*Muntahā al-Irādāt*, *al-Iqnāʿ*, *Ghāyat al-Muntahā*, and their canonical *shurūḥ*: *Sharḥ al-Muntahā*, *Kashshāf al-Qināʿ*, *Maṭālib Ūlī al-Nuhā*). Tag *al-Mughnī*, *al-Furūʿ*, uncorroborated *Zād al-Mustaqniʿ*, and Ibn Taymiyyah/Ibn al-Qayyim as `Tier-2 Pre-Tanqīḥ / Independent`. Never infer the *muʿtamad* from `Tier-2` citations inside contemporary fatwas; label such rulings `Fatwā via Pre-Tanqīḥ / Ikhtiyār` and run a separate `Tier-1` retrieval.
+
+**Failure Mode Prevented:**
+Prevents the AI from misattributing an early Hanbali *riwāyah*, uncorroborated *Zād* wording, or Taymiyyan *ikhtiyār* adopted by a contemporary mufti as the authoritative Hanbali *muʿtamad*, eliminating false convergence between classical *madhhab* codification and *dalīl*-based contemporary fatwas.
+
+### Tarjamat al-Bāb and Muʿallaq-Header Quarantine for Takhrīj
+
+**Technique & Prompt Rule:**
+When Shamela EPUB chunks include injected `Kitāb`/`Bāb` breadcrumbs, tag every chapter-heading string as `[TARJAMAH_HEADER]` and isolate it from numbered `[MUSNAD_MATN]` entries. Add this rule to `basic-islam`, `advanced-islam`, and `radd-islam`:
+
+> **Bāb-Header Quarantine:** Never cite text from a `باب` (`Tarjamah`) heading as a verbatim Prophetic *matn*, and never splice a `Tarjamah` wording onto the numbered *musnad* hadith beneath it. If a narration appears suspended (`muʿallaq`) inside a `Tarjamah`, label it `[MUʿALLAQ]`, record its introductory formula—decisive (`ṣīghat al-jazm`, e.g., *qāla* / *rawā*) vs. tentative (`ṣīghat al-tamrīḍ`, e.g., *yudhkaru* / *ruwiya*)—and verify its connected (`mawṣūl`) chain via `dorar.net` before stating an authenticity verdict.
+
+**Failure Mode Prevented:**
+Classical hadith compilations—most notably *Ṣaḥīḥ al-Bukhārī*—frequently place abridged paraphrases, *fiqh* deductions, and *muʿallaq* narrations inside `Bāb` titles. Without this quarantine, breadcrumb-augmented retrieval causes AI tools to quote a compiler's chapter summary as verbatim Prophetic speech, or to falsely project blanket "Ṣaḥīḥ" status onto an unverified *muʿallaq* header report.
+
+### `Ijmāʿ`-Claim Counter-Sweep & Scope Tagging
+
+**Technique / Prompt Rule:**
+In *ṭalab al-ʿilm*, a lone scholar’s phrase (*“ajmaʿū,” “lā khilāf,” “ittafaqū”*) is never accepted at face value without cross-checking *khilāf* compendia. Add this mandatory verification step whenever any retrieved snippet asserts consensus:
+
+> **Rule:** Before stating *ijmāʿ* or *ittifāq* in an output, run a targeted NotebookLM counter-query combining the issue's root terms with `خلاف` / `اختلفوا` / `قولان` across *al-Mughnī*, *Majmūʿ al-Fatāwā*, and contemporary fatwās (Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, al-Lajnah). Classify the claim into exactly one tag before drafting:
+> 1. **Confirmed Ijmāʿ:** Consensus explicitly corroborated across primary references with no surfaced dissent.
+> 2. **Scoped Ittifāq:** Phrase refers only to internal Hanbali *madhhab* agreement or a restricted period/group—state the scope explicitly.
+> 3. **Contested Ijmāʿ:** At least one classical or contemporary authority in the corpus records a valid *khilāf*—suppress the unqualified consensus claim and cite the recorded dissent.
+
+**Failure Mode Prevented:**
+Prevents the AI from laundering loose rhetorical phrases (*“lā aʿlam fīhi khilāfan”* or *madhhab*-specific agreement) into universal *ijmāʿ*, which otherwise causes false *tabdīʿ* in `radd-islam` and erases legitimate juristic disagreement in `advanced-islam`.
+
+### Skill-Scoped OPF Title Prefixing for Homonym & Tier Isolation
+
+**Technique & Copy-Paste Rule:**
+Before ingesting the 801 EPUBs into NotebookLM, rewrite both each file’s name and its internal OPF `<dc:title>` metadata tag using a deterministic schema:
+`[NB]-[Tier]-[AuthorSlug]-[HijriCentury]-[ShortTitle]`
+(e.g., `NB01-BASIC-Fawzan-15H-[Work]`, `NB07-RADD-ITaymiyyah-08H-alSarim`, `NB07-ENCY-Sects-15H-[Work]`).
+
+Pair this with the following copy-paste rule in your skill prompts:
+> "Inspect the `[NB]-[Tier]` prefix of every retrieved NotebookLM citation before synthesis. Under `basic-islam`, treat only `BASIC` sources as normative rulings and hold `ADV` sources for specialist caveats. Never cite `NB07-ENCY` (sect encyclopedias) as an Athari *ḥukm*; restrict `NB07-RADD` to `radd-islam` or explicit refutation queries. Verify `[AuthorSlug]-[HijriCentury]` to disambiguate homonymous *shurūḥ* and *fatāwā*."
+
+**Failure Mode Prevented:**
+In high-density notebooks (222 EPUBs in NB 01; 84 in NB 07), NotebookLM surfaces source titles rather than full bibliographic records during retrieval. Without `<dc:title>` tiering, identically titled classical commentaries or fatwa collections collide, and `basic-islam` queries suffer *tier bleed*—accidentally elevating dense refutations (`NB07-RADD`) or descriptive sect-encyclopedia entries (`NB07-ENCY`) into primary beginner rulings.
