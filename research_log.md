@@ -1239,3 +1239,67 @@ Pair this with the following copy-paste rule in your skill prompts:
 
 **Failure Mode Prevented:**
 In high-density notebooks (222 EPUBs in NB 01; 84 in NB 07), NotebookLM surfaces source titles rather than full bibliographic records during retrieval. Without `<dc:title>` tiering, identically titled classical commentaries or fatwa collections collide, and `basic-islam` queries suffer *tier bleed*—accidentally elevating dense refutations (`NB07-RADD`) or descriptive sect-encyclopedia entries (`NB07-ENCY`) into primary beginner rulings.
+
+## Run: 2026-12-27
+
+### Character-Exact `[raw: "..."]` Witness Rule for Locators & Gradings
+
+**Copy-paste prompt rule (for `basic-islam`, `advanced-islam`, and `radd-islam`):**
+> **Mandatory Raw-Witness Rule:** Every volume, page, hadith number, and hadith grading you output MUST be paired inline with `[raw: "..."]` containing the **exact, untranslated substring** copied character-for-character from the NotebookLM chunk or `dorar.net` result—formatted as `Vol. <V>, p. <P> [raw: "<verbatim Arabic locator>"]` or `<verdict> [raw: "<verbatim dorar.net hukm>"]`. Do not infer an unstated `Vol. 1`, extrapolate page ranges, convert numbering systems, or insert memorized print-edition pagination. If no literal matching substring exists in the retrieved payload, omit the locator or grading and write `[locator absent in chunk]` or `[grading absent — unverified on dorar.net]`.
+
+**Failure mode prevented:**
+Prevents two chronic hallucinations in Shamela EPUB and NotebookLM workflows: (1) silently substituting memorized print-edition volume/page numbers or defaulting single-number citations to `Vol. 1`, and (2) auto-completing unverified *takhrīj* gradings when a primary text (such as an Athari refutation in NB 07) only names a collector without a ruling. Requiring an untranslated `[raw: "..."]` witness blocks parametric recall at generation time and makes fabricated citations trivially detectable.
+
+### Blind-First Two-Pass Retrieval (Muʿtamad-Before-Fatwā Isolation)
+
+**Technique:**
+Enforce two sequential, context-isolated passes instead of retrieving classical fiqh and contemporary fatwās in one prompt:
+1. **Pass 1 (Blind *Muʿtamad* Lock):** Query only classical late-Hanbali *muʿtamad* texts (excluding contemporary fatwās and modern *shurūḥ* from context). Freeze the ruling, conditions, and exceptions into a read-only `[MUʿTAMAD_LOCK]` block.
+2. **Pass 2 (Fatwā Diff):** Query Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, and the Permanent Committee separately. Compare each authority's position against `[MUʿTAMAD_LOCK]` using an explicit `[MATCHES | DIVERGES | RESTRICTS]` tag.
+
+**Copy-Paste Rule:**
+> *"Never retrieve contemporary fatwās in the same pass that establishes the Hanbali muʿtamad. Lock the muʿtamad first in isolation; then retrieve contemporary fatwās and tag each authority's delta against that frozen block."*
+
+**Failure Mode Prevented:**
+Eliminates **Context-Bleed Harmonization**—where persuasive contemporary *tarjīḥāt* (or modern *Zād* commentaries) present in the same context window bias the model into retroactively softening, reinterpreting, or misattributing the classical Hanbali *muʿtamad*.
+
+### Single-Riwāyah Matn Lock Against Cross-Recension Splicing
+
+When retrieving *aḥādīth* across dorar.net and Shamela EPUBs, LLMs frequently encounter parallel narrations (*ṭuruq*) with slight lexical variants (*ziyādāt* or wording shifts) and merge them into one composite Arabic quotation.
+
+**Copy-Paste Prompt Rule:**
+> `MATN-LOCK:` Every quoted Arabic hadith must trace verbatim to **one** retrieved witness block (`[riwāyah-lock: <Source/Bāb>]`). Never splice, harmonize, or borrow a single word, particle, or *ziyādah* from a parallel narration, *mutābaʿah*, or *shāhid* into another narration's Arabic text. If a *fiqhī* or *ʿaqadī* point depends on a variant wording, output each *riwāyah* in a separate quote block paired with its own dorar.net grading. If an EPUB author introduces a report with paraphrase markers (*bi-naḥwihi*, *bi-maʿnāhu*), label it `[paraphrase-naql]` and verify the exact *lafẓ* via dorar.net before citing it as verbatim hadith text.
+
+**Failure Mode Prevented:**
+Eliminates *talfīq al-alfāẓ* (synthetic patchwork hadiths)—where an AI blends wording from two valid chains into a hybrid *matn* found in no primary *muṣannaf*, misattributes a *ziyādah* to a collection that omits it, or builds *istinbāṭ* on a merged phrasing.
+
+### Taḥrīr Maḥall al-Nizāʿ Pre-Synthesis Gate
+
+In classical *ṭalab al-ʿilm*, a student isolates *maḥall al-nizāʿ* (the exact contested point) from *maḥall al-wifāq* (agreed premises) before weighing proofs or refutations. For `advanced-islam` and `radd-islam` (NB 07), enforce a pre-synthesis audit gating every retrieved snippet.
+
+**Copy-paste prompt rule:**
+> **TAḤRĪR GATE:** Before citing any *dalīl* or *radd* on a disputed issue, populate three source-backed slots:
+> 1. `Wifāq`: Premises affirmed by all cited parties.
+> 2. `Nizāʿ`: The exact contested *farʿ*, condition (*qayd*), or attribution.
+> 3. `Out-of-Scope`: Adjacent cases outside this dispute.
+> **Block:** Never deploy a snippet that only establishes `Wifāq` or refutes `Out-of-Scope` as proof for `Nizāʿ`. Re-query NotebookLM using the exact `Nizāʿ` terms until a direct witness is retrieved.
+
+**Failure mode prevented:**
+Eliminates *misplaced istidlāl* and *strawman-bleed*—where the AI cites a scholar's defense of a shared *aṣl* as settling a disputed *farʿ*, or misapplies an NB 07 refutation aimed at an extreme sect's claim against an agreed premise.
+
+### XHTML Table & Hemistich (`Abyāt`) Tuple Serialization
+
+**Technique:** Before uploading EPUBs to NotebookLM, run an XHTML pre-processor over all `<table>` elements:
+1. **Comparative tables** (common in NB 07 sects/ideologies encyclopedias, *farāʾiḍ* shares, and Hanbali *furūq*): serialize each `<tr>` into a self-contained record repeating its `<th>` column headers inline: `[Row: <cell_1> | <col2_header>: <cell_2> | <col3_header>: <cell_3>]`.
+2. **Verse tables** (two-column `ṣadr` / `ʿajuz` layouts used in Shamela EPUBs for *Nūniyyah*, *Hāʾiyyah*, and *Manẓūmāt*): merge each row into one line joined by ` *** ` (`<ṣadr> *** <ʿajuz>`) and unwrap the `<table>`.
+3. **Copy-paste prompt rule (`advanced-islam` / `radd-islam`):** `"If a retrieved snippet shows unlabelled tabular fragments or detached hemistichs, output [TABLE/VERSE UNALIGNED — DO NOT ATTRIBUTE] and prohibit cross-column doctrinal synthesis."`
+
+**Failure mode prevented:** NotebookLM's EPUB parser flattens `<table>` cells sequentially, stripping row–column alignment. In NB 07 sect-comparison matrices, this silently shifts an Ashʿarī, Muʿtazilī, or Rāfiḍī tenet into the adjacent Athari/Hanbali column, or splits a doctrinal *bayt* mid-ruling across chunk boundaries, causing severe sectarian or juristic misattribution.
+
+### Clause-Level Ziyādah & Idrāj Decomposition for Hadith Audits
+
+**Copy-Paste Rule (`radd-islam`):**
+> Before grading or rebutting any cited hadith, split the quoted *matn* at every conjunction, exception, or explanatory phrase into numbered clauses (`C1, C2, ... Cn`). Never verify a hadith solely by its opening phrase (*maṭlaʿ*). Audit each clause independently against dorar.net and primary hadith sources—prioritizing the specific clause carrying the opponent's *maḥall al-istidlāl* (proof-point). Tag every clause separately as `[MATCHED-IN-RIWĀYAH]`, `[ZIYĀDAH (independently graded)]`, `[MUDRAJ/GLOSS]`, or `[UNATTESTED]`. Never propagate an authentic grade (`Ṣaḥīḥ`/`Ḥasan`) from `C1` to subsequent clauses unless a single verified *riwāyah* attests to the entire sequence.
+
+**Failure Mode Prevented:**
+Eliminates the **"Takhrīj Halo Effect"** in polemical audits. Opponents frequently graft a weak/anomalous addition (*ziyādah*), narrator gloss (*mudraj*), or fabricated tail onto a famous authentic opening. Standard RAG or *maṭlaʿ*-based searches match the authentic core and falsely inherit a blanket `Ṣaḥīḥ` ruling for the disputed proof-clause—or conversely, dismiss an authentic core as fabricated because an appended clause is unattested.
