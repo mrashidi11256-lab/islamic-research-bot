@@ -1,3 +1,21 @@
+## Weekly Top Picks: 2026-12-27
+
+1. **Post-Snippet `Istidrāk` & Pivot Tail-Probe:** Classical Islamic compendia frequently lay out an opponent's argument or a weak (*marjūḥ*) view before pivoting to the actual ruling in the next paragraph, which top-*k* semantic retrieval often truncates. Running a scoped follow-up on the same EPUB to inspect the immediately trailing paragraph for pivot markers (`لٰكن`, `والصواب`, `والجواب`) stops the AI from attributing refuted or conditionalized positions to Athari or Hanbali authorities.
+
+2. **Autoregressive Deferral via Inline Keys & Verification Ledger:** Generating volume/page numbers or hadith grades inline inside prose triggers next-token completion momentum, pushing models to hallucinate plausible coordinates from parametric memory. Replacing inline citations with abstract keys (`[CITE-1]`) resolved in a post-prose ledger—where the verbatim Arabic span must be pasted *before* extracting locators or gradings—mechanically exposes missing metadata and eliminates template-driven fabrication.
+
+3. **Blind-First Two-Pass Retrieval (`Muʿtamad`-Before-`Fatwā`):** Retrieving classical Hanbali texts alongside persuasive contemporary fatwas in a single context window causes harmonization bleed that retroactively softens or alters the classical *madhhab* ruling. Freezing the late-Hanbali *muʿtamad* in an isolated first pass before querying Ibn Bāz, Ibn ʿUthaymīn, al-Fawzān, and the Permanent Committee individually guarantees accurate divergence tracking without conflating juristic methodologies.
+
+4. **Chain-Scoped Verdict Quarantine (`Isnād` ≠ `Matn`):** LLMs routinely promote chain-only verdicts (`إسناده صحيح`, `رجاله ثقات`) into unconditional whole-hadith rulings (`صحيح`) while truncating trailing exception clauses (`دون` qualifiers). Enforcing a three-tier *takhrīj* taxonomy that quotes the Arabic *ḥukm* verbatim and explicitly flags unverified *matn* defects (*ʿilal*/*shudhūdh*) prevents certifying defective chains or rejected wording as authentic Sunnah.
+
+5. **Polemical Evidence-Role Partition (`Iḥtijāj` vs. `Ilzām`):** Classical refutations routinely cite weak narrations or non-Muslim scriptures concessively (`ilzām`) to expose opponent contradictions alongside binding Islamic proofs (`iḥtijāj`). Tagging evidence roles prior to `dorar.net` auditing prevents the workflow from falsely discarding valid *ilzām* arguments over weak chains or elevating opponent citations into affirmed Athari proof.
+
+6. **Interwoven `Matn`–`Sharḥ` (`Mamzūj`) Span Tagging:** Standard EPUB ingestion strips CSS classes from interwoven commentaries, silently merging the base author's wording with the commentator's prose before chunking. Pre-converting styled *matn* spans into explicit lexical delimiters (`⟦MATN: ...⟧`) and preventing splits before trailing qualifiers preserves authorial attribution across core Hanbali and creed *shurūḥ*.
+
+7. **XHTML Table & Hemistich (`Abyāt`) Tuple Serialization:** NotebookLM's parser flattens HTML tables sequentially, destroying row–column alignment in sect-comparison matrices and severing poetic verses (*manẓūmāt*) mid-ruling. Pre-serializing table rows into header-labeled inline records and merging two-column hemistichs onto single lines prevents silent cross-column doctrinal swaps between Athari and sectarian tenets.
+
+---
+
 ## Weekly Top Picks: 2026-12-20
 
 1. **Authority-Tier Prefixing & Two-Phase Catalog Scoping**
