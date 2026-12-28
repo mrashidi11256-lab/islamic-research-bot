@@ -1303,3 +1303,74 @@ Eliminates *misplaced istidlāl* and *strawman-bleed*—where the AI cites a sch
 
 **Failure Mode Prevented:**
 Eliminates the **"Takhrīj Halo Effect"** in polemical audits. Opponents frequently graft a weak/anomalous addition (*ziyādah*), narrator gloss (*mudraj*), or fabricated tail onto a famous authentic opening. Standard RAG or *maṭlaʿ*-based searches match the authentic core and falsely inherit a blanket `Ṣaḥīḥ` ruling for the disputed proof-clause—or conversely, dismiss an authentic core as fabricated because an appended clause is unattested.
+
+## Run: 2026-12-28
+
+### Universal Rule (`Ḥukm Kullī`) vs. Case-Specific Fatwa (`Wāqiʿat ʿAyn`) Quarantine
+
+Hanbali *muʿtamad* manuals (*al-Muntahā*, *al-Iqnāʿ*) state prospective, universal rules (*aḥkām kulliyyah*), whereas contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee) frequently resolve *waqāʾiʿ aʿyān*—retrospective or caller-specific concessions conditioned on *jahl*, *ṭūl al-zamān*, *ḍarūrah*, or completed acts.
+
+**Copy-Paste Prompt Rule:**
+Before comparing any retrieved contemporary fatwa against the Hanbali *muʿtamad*, classify its bound Q&A pair as `[KULLĪ]` (general prospective rule) or `[WĀQIʿAH]` (retrospective or excusatory ruling tied to the questioner's *ḥāl*).
+- **Quarantine Rule:** Never place a `[WĀQIʿAH]` fatwa in a "Divergence from the *Muʿtamad*" slot as the scholar's general *tarjīḥ*. Label it `Case-Specific Exemption (Fatwā Khāṣṣah)` and require a separate `[KULLĪ]` retrieval from that authority before reporting disagreement with the *muʿtamad*.
+
+**Failure Mode Prevented:**
+Eliminates phantom *khilāf* where an AI mistakes a contemporary scholar's case-bound concession (such as overlooking a missing condition after an act has occurred out of ignorance) for a rejection of the classical Hanbali baseline prohibition or *shurūṭ*, preserving clean separation between abstract *muʿtamad* fiqh and applied *iftāʾ*.
+
+### Fiqh-Paraphrase (`Riwāyah bi-l-Maʿnā`) Quarantine Before `dorar.net` Takhrīj
+
+**Copy-Paste Prompt Rule:**
+> Any hadith wording extracted from a fiqh manual, fatwa, or *radd* (NB 07) must be tagged `[PARAPHRASE-SUSPECT]`—never placed in `«...»` or queried as an exact string. For `dorar.net` *takhrīj*: (1) query 3–4 distinctive Arabic root-keywords from the passage (stripping particles and pronouns); (2) retrieve the canonical *matn* from the matched primary collection and lock it as `[VERBATIM-MATN]`; (3) compare the jurist's phrasing against `[VERBATIM-MATN]`. If wording differs, emit `[BI-L-MAʿNĀ DELTA]` and block any *ḥukm* that relies on the divergent wording unless independently verified in `dorar.net`.
+
+**Failure Mode Prevented:**
+Classical Hanbali texts, Ibn Taymiyyah's refutations, and contemporary fatwas routinely cite hadiths *bi-l-maʿnā* (by meaning), adjust pronouns to fit prose syntax, or condense phrasing. Treating a jurist's prose as verbatim *matn* causes exact-string `dorar.net` searches to return false negatives ("unverified/fabricated") or tricks the model into wrapping an unauthentic hybrid paraphrase inside `«...»` while attaching a `Sahih` grading from a superficially similar *riwāyah*.
+
+### Grammatical *Tamrīḍ* vs. *Jazm* Attribution Lock
+
+In classical *ṭalab al-ʿilm*, scholars distinguish *ṣiyagh al-jazm* (active, assertive verbs like *qāla*, *rawā*, *thabata*) from *ṣiyagh al-tamrīḍ* (passive or tentative forms like *ruwiya*, *yurwā*, *qīla*, *yuqālu*, *dhukira*, *ḥukiya*), which deliberately signal unverified transmission, hearsay, or implicit weakening.
+
+**Prompt Rule (for `basic-islam`, `advanced-islam`, and `radd-islam`):**
+Before presenting any retrieved narration, fiqh attribution, or sect claim from the EPUB corpus, require an inline verb-voice check:
+1. Extract the exact Arabic introductory phrase (`[verb: "..."]`).
+2. If the phrase is *tamrīḍ*, tag the claim `[TAMRĪḌ]` and render it strictly in tentative English ("It is reported...", "It is said...")—never as an asserted quote ("The Prophet said...", "The Imam held...").
+3. Bar `[TAMRĪḌ]` reports from serving as standalone legal proofs or `radd-islam` refutation premises unless corroborated by an explicit *jazm* witness or verified via `dorar.net`.
+
+**Failure Mode Prevented:**
+Prevents LLMs from flattening Arabic passive reporting markers into confident English assertions during translation or synthesis—stopping the workflow from upgrading an author's deliberate hesitation or weak citation into authoritative evidence.
+
+### XHTML Heading-Breadcrumb Injection for Long-Section Scoping
+
+**Technique (EPUB Pre-Processing + Prompt Rule):**
+Before uploading the 801 EPUBs into Notebooks 01–07, run an XHTML DOM pass over each spine document that maintains a live stack of active headings (`<h1>`–`<h6>`). Whenever a heading updates—and every ~250 words inside long sections—inject a compact plain-text breadcrumb (e.g., `[Scope: كتاب > باب > فصل > الوجه]`) directly into the text flow. Pair this with a copy-paste prompt rule across `basic-islam`, `advanced-islam`, and `radd-islam`:
+> *"Scope every retrieved passage strictly by its nearest `[Scope: ...]` breadcrumb. Never generalize a sub-point (`فصل`, `تنبيه`, `فرع`, or `الوجه`) beyond its governing `Kitāb` or `Bāb`."*
+
+**Failure Mode Prevented:**
+Classical texts in Notebooks 01–07—especially multi-volume Hanbali *fiqh* manuals and extended refutations like *al-Tisʿīniyyah*—span dozens of pages under generic headings (`فصل`, `مسألة`, `الوجه`). NotebookLM's passage chunker detaches deep paragraphs from their parent chapter headers, causing retrieval collisions where a chapter-bound exception, an opponent's premise under refutation, or a restricted *masʾalah* is misread as an unconditional Athari or Hanbali ruling.
+
+### Blind Query-Stripping & Primary-First Audit Before NB 07 Retrieval
+
+When `radd-islam` audits an opponent's citation, never pass the opponent's thesis, polemical gloss, or summary into NotebookLM or `dorar.net` alongside the cited text.
+
+**Copy-paste rule for `radd-islam`:**
+1. **Strip & Isolate:** Extract only 3–6 distinctive lexical tokens from the opponent's quoted text and any stated locator; strip all surrounding polemical claims.
+2. **Primary-First Audit:** Query NB 01–06 (for Qur'an, tafsir, or classical texts) and `dorar.net` (for exact hadith wording and *ḥukm*) *blind* to the opponent's argument. For non-Muslim scripture references absent from the corpus, emit `UNVERIFIED_EXTERNAL_LOCUS` instead of reconstructing verses from parametric memory.
+3. **Context-Window Diff:** Compare the opponent's quote against the retrieved witness plus its adjacent preceding and following clauses to flag dropped conditions, swapped referents, or silent splices.
+4. **NB 07 Rebuttal Pass:** Only after locking the verified diff, query NB 07 for the Athari refutation.
+
+**Failure mode prevented:** Eliminates *confirmation-biased retrieval* and *framing bleed*, where embedding an opponent's spin pulls polemical summaries instead of the primary locus—causing the model to miss subtle quote-mining or strawman the opponent's actual citation.
+
+### `Qawl`-vs-`Qāʾil` Scope Typing and `Murād` Istifṣāl Lock
+
+When cross-referencing Notebook 07 (refutations/sects) with Notebooks 01–06 (primary creed/hadith/fatwas), enforce a **Verdict-Scope & Intent Gate** in `radd-islam` and `advanced-islam` prompts before synthesis:
+
+```text
+NB07_CROSSREF_RULE:
+1. Before merging any NB 07 refutation verdict (kufr, bidʿah, ḍalāl) with NB 01–06 sources, extract:
+   - Ambiguous_Term: [term] -> Istifṣāl_Senses (NB 01–06): [Sense A | Sense B]
+   - NB07_Target_Scope: [Qawl/Statement ONLY | Madhhab/Doctrine | Muʿayyan]
+   - Specialist_Caveats (NB 01–06): [murād al-qāʾil / iqāmat al-ḥujjah / intifāʾ al-mawāniʿ]
+2. If NB07_Target_Scope = Qawl or Madhhab, block transferring that verdict to a specific individual (muʿayyan) unless NB 01–06 verify all conditions are met and impediments (mawāniʿ) are absent.
+3. State the NB 01–06 sense-clarification before citing NB 07's refutation.
+```
+
+**Failure mode prevented:** Prevents LLMs from collapsing an unconditional NB 07 condemnation of a statement (*ḥukm ʿalā al-qawl*) or sect doctrine into an unqualified ruling on an equivocal term or named individual (*al-muʿayyan*), which otherwise silently erases Athari *istifṣāl* on speaker intent (*murād*) and *mawāniʿ* caveats from Notebooks 01–06.
