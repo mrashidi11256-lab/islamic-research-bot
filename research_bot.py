@@ -18,14 +18,14 @@ TRANSIENT_HTTP_CODES = {429, 500, 503}
 LOG_FILE = "research_log.md"
 
 TOPICS = [
-    "Arabic RAG & classical text chunking (handling diacritics, footnotes vs matn, Shamela/EPUB indexing)",
-    "Prompt-engineering rules to prevent fabricated volume/page numbers and fake hadith gradings",
-    "Workflow design for separating Hanbali mu'tamad positions from contemporary fatwas (Ibn Baz, Ibn Uthaymeen, al-Fawzan, Permanent Committee)",
-    "Hadith verification (takhrij) and verbatim Arabic quote-checking protocols for AI tools",
-    "Scholarly talab al-'ilm methodology translated into concrete AI verification checks",
-    "Structuring a 7-notebook NotebookLM Islamic research system (801 primary EPUB sources, Notebooks 01–06 plus Notebook 07: Refutations, Sects & Religions) for higher retrieval accuracy",
-    "Auditing opponent quotes, hadith citations, and non-Muslim scripture references in RAG/NotebookLM refutations without hallucination or strawmanning (radd-islam workflow)",
-    "Enforcing istifṣāl (clarifying ambiguous terms before ruling) and preserving academic-specialist caveats when cross-referencing Notebook 07 against primary creed/hadith notebooks (01–06)",
+    "Arabic SQLite FTS5 & hybrid retrieval tuning for classical Islamic texts (morphological/root query expansion, diacritic/hamza/ta-marbuta normalization, BM25 field weighting, and reranking across 809 EPUBs)",
+    "Multi-turn Islamic research conversation memory & follow-up grounding (reusing prior verified passages without losing citation provenance, handling topic shifts, and preventing cross-turn drift in a FastAPI + SQLite chat app)",
+    "Auditing screenshots, social media clips, and pasted Arabic/English claims via vision-to-RAG verification (OCR error recovery, detecting cropped/out-of-context quotes, and tracing claimed book citations back to primary Shamela pages)",
+    "Cross-domain Isnād & Rijal verification linking NB 01 hadith/shuruh with NB 06 rijal encyclopedias (Tahdhib al-Kamal, Mizan al-I'tidal, al-Jarh wal-Ta'dil) and automated dorar.net takhrij workflows without conflating chain vs. matn defects ('ilal/shudhūdh)",
+    "Tracing classical Hanbali madhhab layers accurately in retrieval and synthesis (distinguishing Imam Ahmad's Masa'il narrations, Ibn Qudamah's comparative fiqh, al-Mardawi's al-Insaf, late mu'tamad in al-Iqna'/al-Muntaha/Daqa'iq/Matalib, and Ibn Taymiyyah's ikhtiyarat)",
+    "Automated evaluation harnesses, golden regression tests, and failure telemetry for an Islamic RAG engine (measuring citation fidelity, verbatim quote accuracy, Hanbali mu'tamad drift, and retrieval recall across all 7 domains)",
+    "Advanced Athari refutation (al-radd) retrieval and argument-auditing edge cases across NB 07 and NB 01–06 (cross-checking sect encyclopedias against primary classical rudud, verifying opponent attributions, and balancing academic fairness without strawmanning)",
+    "High-precision Usul al-Fiqh, Qawa'id Fiqhiyyah, and Tafsir bil-Ma'thur synthesis in RAG (resolving apparent textual conflicts via jam'/tarjih/naskh, distinguishing Sahabi/Tabi'i athar chains, and preserving scholarly caveats under token budgets)",
 ]
 
 
@@ -115,8 +115,9 @@ def run_research():
 You are upgrading an AI-assisted Islamic research workflow grounded in the Qur'an, authentic Sunnah (verified via dorar.net), Athari aqeedah, classical Hanbali fiqh, and fatwas from Ibn Baz, Ibn Uthaymeen, al-Fawzan, and the Permanent Committee.
 
 System architecture context:
-- 7-notebook NotebookLM corpus (801 total primary .epub sources: NB 01: 222, NB 02: 96, NB 03: 114, NB 04: 143, NB 05: 58, NB 06: 84, NB 07: 84), including Notebook 07: "07 — Refutations, Sects & Religions" (84 EPUBs: classical & contemporary Athari refutations including Ibn Taymiyyah's al-Sarim al-Maslul & al-Tis'iniyyah, al-Harawi's Dhamm al-Kalam, al-Mu'allimi, Najdi rudud, Salih al-Fawzan, plus sects/ideologies encyclopedias).
-- Active skills: basic-islam, advanced-islam, and radd-islam (strict Athari/Hanbali zero-improvisation retrieval).
+- Primary engine ("Al-Bahith"): custom FastAPI web app + 24/7 VPS + iPhone PWA backed by SQLite WAL + FTS5 indexing all 809 primary Shamela/official .epub sources across 7 domains (NB 01 Hadith & Tafsir: 222, NB 02 Aqeedah & Manhaj: 97, NB 03 Hanbali Fiqh & Usul: 120, NB 04 Fatwas: 143, NB 05 Contemporary Ulama: 58, NB 06 Sirah, Tarikh & Rijal: 84, NB 07 Refutations, Sects & Religions: 85), with multi-turn SQLite chat history, screenshot/photo claim upload, and Paid Tier 1 Gemini API (gemini-3.5-flash-lite planner/quick + gemini-4-hydrogen deep research/radd).
+- Cloud backup: 7-notebook NotebookLM mirroring the same 809 EPUBs, governed by active skills: basic-islam, advanced-islam, and radd-islam.
+- Already implemented in Al-Bahith & skills (DO NOT re-suggest): separate text_verbatim vs. hamesh_verbatim footnote storage; typed [RAW_LOCATOR] headers (VOL_PAGE / ATHAR_SEQ / LESSON_EPISODE) with pagination labels; isolated dual-lane Hanbali retrieval (MUTAMAD_LANE excluding al-Sharh al-Mumti' & Zad vs. CONTEMPORARY_LANE fatwas); interleaved [MATN: (...)] commentary span annotation; deterministic post-generation verifier (verifier.py + hadith_diff.py) checking [S#] IDs, verbatim Arabic quotes, barred domains, and clause-level ziyadah/anti-talfiq diffs; NB 07 dialectical framing tags (MANTUQ / LAZIM / FA_IN_QILA / JAWAB) + +/-1 page context hydration for istidrak pivots; istifsal before takfir; isnad-vs-matn verdict separation; and ihtijaj vs. ilzam evidence-role tagging.
 
 Topic for this run: {topic}
 
