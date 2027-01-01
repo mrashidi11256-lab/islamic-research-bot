@@ -7,6 +7,8 @@ import urllib.request
 from datetime import datetime, timezone
 
 MODEL = "gemini-4-neon"
+FREE_FALLBACK_MODELS = ("gemini-4-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+ALBAHITH_HEALTH_URL = "https://albahith-mobin.duckdns.org/api/health"
 MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = 60
 MAX_RETRIES = 3
@@ -17,10 +19,10 @@ SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 TELEGRAM_MAX_LENGTH = 4000
 
 
-def call_gemini(model, prompt):
-    api_key = os.environ["GEMINI_API_KEY"].strip()
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY is empty")
+def call_gemini(model, prompt, api_key=None):
+    key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")).strip()
+    if not key:
+        raise ValueError("API key is empty")
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent"
@@ -36,7 +38,7 @@ def call_gemini(model, prompt):
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
+            "x-goog-api-key": key,
         },
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
@@ -56,31 +58,64 @@ def call_gemini(model, prompt):
 
 
 def call_with_retry(prompt):
+    primary_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    free_key = (os.environ.get("GEMINI_FREE_API_KEY") or "").strip()
+    candidates = []
+    if primary_key:
+        candidates.append((MODEL, primary_key, "paid"))
+    if free_key:
+        for fm in FREE_FALLBACK_MODELS:
+            candidates.append((fm, free_key, "free"))
+    if not candidates:
+        raise ValueError("Neither GEMINI_API_KEY nor GEMINI_FREE_API_KEY is set")
+
     last_error = None
-    for attempt in range(1, MAX_RETRIES + 1):
-        try:
-            text = call_gemini(MODEL, prompt)
-            print(f"Generated digest using {MODEL}.")
-            return text
-        except urllib.error.HTTPError as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
-            if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY_SECONDS * attempt)
-                continue
-            break
-        except (TimeoutError, urllib.error.URLError) as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY_SECONDS * attempt)
-                continue
-            break
-        except Exception as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
-            break
+    for model, key, tier in candidates:
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                text = call_gemini(model, prompt, api_key=key)
+                print(f"Generated digest using {model} ({tier}).")
+                return text
+            except urllib.error.HTTPError as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
+                if e.code == 429 and free_key and tier == "paid":
+                    print("  Paid key hit HTTP 429 / cap — switching to GEMINI_FREE_API_KEY fallback.")
+                    break
+                if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
+                    time.sleep(RETRY_DELAY_SECONDS * attempt)
+                    continue
+                break
+            except (TimeoutError, urllib.error.URLError) as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+                if attempt < MAX_RETRIES:
+                    time.sleep(RETRY_DELAY_SECONDS * attempt)
+                    continue
+                break
+            except Exception as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+                break
     raise last_error
+
+
+def check_albahith_health():
+    try:
+        req = urllib.request.Request(
+            ALBAHITH_HEALTH_URL,
+            headers={"User-Agent": "IslamicResearchBot-HealthCheck/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data.get("status") == "ok":
+            return (
+                f"Al-Bahith Cloud: OK — {data.get('total_books', '?')} books / "
+                f"{data.get('total_pages', '?'):,} pages"
+            )
+        return f"ALERT: Al-Bahith returned status={data.get('status')}"
+    except Exception as e:
+        return f"ALERT: Al-Bahith health check failed: {e}"
 
 
 def get_recent_runs(max_runs=7):
@@ -178,8 +213,12 @@ Notes:
     with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
         f.write(entry + old)
 
+    health_line = check_albahith_health()
+    print(health_line)
     try:
-        send_telegram(f"Weekly Islamic Research Top Picks ({today})\n\n{digest}")
+        send_telegram(
+            f"Weekly Islamic Research Top Picks ({today})\n\n{digest}\n\n---\n{health_line}"
+        )
     except Exception as e:
         print(f"Telegram delivery error: {e}", file=sys.stderr)
         sys.exit(1)

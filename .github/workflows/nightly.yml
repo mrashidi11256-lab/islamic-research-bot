@@ -25,6 +25,7 @@ jobs:
       - name: Run research script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
         run: python -u research_bot.py
 
       - name: Save findings to repo

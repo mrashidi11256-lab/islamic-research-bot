@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 # --- CONFIGURATION ---
 MODEL = "gemini-4-hydrogen"
+FREE_FALLBACK_MODELS = ("gemini-4-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
 MAX_REQUESTS_PER_NIGHT = 6
 MAX_OUTPUT_TOKENS = 8192
 DELAY_SECONDS = 10
@@ -34,13 +35,13 @@ def get_previous_headings():
         return "None yet."
     with open(LOG_FILE, "r", encoding="utf-8") as f:
         headings = [line.strip() for line in f if line.startswith("### ")]
-    return "\n".join(headings[-40:]) if headings else "None yet."
+    return "\n".join(headings) if headings else "None yet."
 
 
-def call_gemini(model, prompt):
-    api_key = os.environ["GEMINI_API_KEY"].strip()
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY is empty")
+def call_gemini(model, prompt, api_key=None):
+    key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")).strip()
+    if not key:
+        raise ValueError("API key is empty")
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent"
@@ -56,7 +57,7 @@ def call_gemini(model, prompt):
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
+            "x-goog-api-key": key,
         },
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
@@ -76,28 +77,46 @@ def call_gemini(model, prompt):
 
 
 def call_with_retry(prompt):
+    primary_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    free_key = (os.environ.get("GEMINI_FREE_API_KEY") or "").strip()
+    candidates = []
+    if primary_key:
+        candidates.append((MODEL, primary_key, "paid"))
+    if free_key:
+        for fm in FREE_FALLBACK_MODELS:
+            candidates.append((fm, free_key, "free"))
+    if not candidates:
+        raise ValueError("Neither GEMINI_API_KEY nor GEMINI_FREE_API_KEY is set")
+
     last_error = None
-    for attempt in range(1, MAX_RETRIES + 1):
-        try:
-            return call_gemini(MODEL, prompt)
-        except urllib.error.HTTPError as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
-            if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY_SECONDS * attempt)
-                continue
-            break
-        except (TimeoutError, urllib.error.URLError) as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY_SECONDS * attempt)
-                continue
-            break
-        except Exception as e:
-            last_error = e
-            print(f"  {MODEL} attempt {attempt}/{MAX_RETRIES} failed: {e}")
-            break
+    for model, key, tier in candidates:
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                text = call_gemini(model, prompt, api_key=key)
+                if tier == "free":
+                    print(f"  (Used free-tier fallback: {model})")
+                return text
+            except urllib.error.HTTPError as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
+                if e.code == 429 and free_key and tier == "paid":
+                    print("  Paid key hit HTTP 429 / cap — switching to GEMINI_FREE_API_KEY fallback.")
+                    break
+                if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
+                    time.sleep(RETRY_DELAY_SECONDS * attempt)
+                    continue
+                break
+            except (TimeoutError, urllib.error.URLError) as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+                if attempt < MAX_RETRIES:
+                    time.sleep(RETRY_DELAY_SECONDS * attempt)
+                    continue
+                break
+            except Exception as e:
+                last_error = e
+                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+                break
     raise last_error
 
 
