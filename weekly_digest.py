@@ -6,12 +6,14 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-MODEL = "gemini-4-neon"
-FREE_FALLBACK_MODELS = ("gemini-4-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+MODEL = "gemini-4-hydrogen"
+FREE_FALLBACK_MODELS = ("gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-4-hydrogen")
 ALBAHITH_HEALTH_URL = "https://albahith-mobin.duckdns.org/api/health"
 MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = 60
+FREE_REQUEST_TIMEOUT = 25
 MAX_RETRIES = 3
+FREE_MAX_RETRIES = 1
 RETRY_DELAY_SECONDS = 5
 TRANSIENT_HTTP_CODES = {429, 500, 503}
 LOG_FILE = "research_log.md"
@@ -19,7 +21,7 @@ SUMMARY_FILE = "WEEKLY_SUMMARY.md"
 TELEGRAM_MAX_LENGTH = 4000
 
 
-def call_gemini(model, prompt, api_key=None):
+def call_gemini(model, prompt, api_key=None, timeout=REQUEST_TIMEOUT):
     key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")).strip()
     if not key:
         raise ValueError("API key is empty")
@@ -41,7 +43,7 @@ def call_gemini(model, prompt, api_key=None):
             "x-goog-api-key": key,
         },
     )
-    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     candidate = data["candidates"][0]
     parts = candidate.get("content", {}).get("parts", [])
@@ -71,31 +73,33 @@ def call_with_retry(prompt):
 
     last_error = None
     for model, key, tier in candidates:
-        for attempt in range(1, MAX_RETRIES + 1):
+        retries = FREE_MAX_RETRIES if tier == "free" else MAX_RETRIES
+        req_timeout = FREE_REQUEST_TIMEOUT if tier == "free" else REQUEST_TIMEOUT
+        for attempt in range(1, retries + 1):
             try:
-                text = call_gemini(model, prompt, api_key=key)
+                text = call_gemini(model, prompt, api_key=key, timeout=req_timeout)
                 print(f"Generated digest using {model} ({tier}).")
                 return text
             except urllib.error.HTTPError as e:
                 last_error = e
-                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: HTTP {e.code} {e.reason}")
+                print(f"  [{tier}] {model} attempt {attempt}/{retries} failed: HTTP {e.code} {e.reason}")
                 if e.code == 429 and free_key and tier == "paid":
                     print("  Paid key hit HTTP 429 / cap — switching to GEMINI_FREE_API_KEY fallback.")
                     break
-                if e.code in TRANSIENT_HTTP_CODES and attempt < MAX_RETRIES:
+                if e.code in TRANSIENT_HTTP_CODES and attempt < retries:
                     time.sleep(RETRY_DELAY_SECONDS * attempt)
                     continue
                 break
             except (TimeoutError, urllib.error.URLError) as e:
                 last_error = e
-                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
-                if attempt < MAX_RETRIES:
+                print(f"  [{tier}] {model} attempt {attempt}/{retries} failed: {e}")
+                if attempt < retries:
                     time.sleep(RETRY_DELAY_SECONDS * attempt)
                     continue
                 break
             except Exception as e:
                 last_error = e
-                print(f"  [{tier}] {model} attempt {attempt}/{MAX_RETRIES} failed: {e}")
+                print(f"  [{tier}] {model} attempt {attempt}/{retries} failed: {e}")
                 break
     raise last_error
 
