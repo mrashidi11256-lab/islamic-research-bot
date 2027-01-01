@@ -1374,3 +1374,71 @@ NB07_CROSSREF_RULE:
 ```
 
 **Failure mode prevented:** Prevents LLMs from collapsing an unconditional NB 07 condemnation of a statement (*ḥukm ʿalā al-qawl*) or sect doctrine into an unqualified ruling on an equivocal term or named individual (*al-muʿayyan*), which otherwise silently erases Athari *istifṣāl* on speaker intent (*murād*) and *mawāniʿ* caveats from Notebooks 01–06.
+
+## Run: 2027-01-01
+
+### Diachronic Sub-Sect & Phase Anchoring
+
+**Technique & Prompt Rule (`radd-islam` / Al-Bahith Radd Planner):**
+Heresiographical encyclopedias in NB 08/Shelf 07 often collapse centuries of doctrinal evolution under single eponymous labels (e.g., *Ashʿariyyah*, *Murjiʾah*, *Jahmiyyah*, *Ṣūfiyyah*). Add this copy-paste rule to `radd-islam` and the Al-Bahith radd synthesis prompt:
+
+> **Phase-Lock Rule:** Whenever a source attributes a position to a collective sect label, tag it with `[PHASE/BRANCH: <era or sub-sect> | TIER: primary radd / encyclopedia]`. Cross-check any NB 08 encyclopedia summary against classical primary *rudūd* (NB 04/08) and historical *ṭabaqāt* (NB 09) before synthesis. Never merge doctrines from *mutaqaddimūn* (early) and *mutaʾakhkhirūn* (late) phases—or distinct sub-factions—under one unqualified sect heading. If a retrieved classical *radd* targets a different historical phase than the queried figure or encyclopedia entry, isolate them into separate chronological sub-sections.
+
+**Failure Mode Prevented:**
+Prevents **anachronistic doctrinal flattening**—such as projecting late philosophical *kalām* onto early figures, conflating Salaf-era *Jahmiyyah* usage with later *firaq* taxonomies, or applying a refutation of an extremist sub-sect (*ghulāt*) to an entire school—thereby eliminating strawmanning and inaccurate *tabdīʿ*/*takfīr* scoping.
+
+### `Āthār` Chain-Tier Compression and `Tanawwuʿ`-vs-`Taḍādd` Gate
+
+**Planner Rule (`gemini-3.5-flash-lite` → `gemini-4-hydrogen`):**
+Before synthesizing Shelf 01/NB 01 *Tafsīr bi-l-Maʾthūr* or Shelf 03/NB 05 *Uṣūl*/*Qawāʿid* passages, enforce two pre-prose triage steps:
+1. **Isnad-to-Tier Folding:** To save context budget for trailing caveats and *qawāʿid* exceptions (`illā`/`yustathnā`), let the planner compress repetitive *isnād* links into one authority tag per report—while keeping verbatim *matn* and `[RAW_LOCATOR]` intact for `verifier.py`: `[MARFŪʿ]`, `[ṢAḤĀBĪ_SABAB]`, `[ṢAḤĀBĪ_RAʾY]`, `[TĀBIʿĪ]`, or `[ISRĀʾĪLĪ/ḌAʿĪF]`.
+2. **Strict `Taʿāruḍ` Order:** Test divergent *āthār* or texts sequentially:
+   - **`Jamʿ` / `Tanawwuʿ`:** Check if variations are complementary examples (*ikhtilāf tanawwuʿ*) or *ʿāmm*/*khāṣṣ* reconciliations; if so, harmonize and block *tarjīḥ*.
+   - **`Naskh`:** Permit abrogation **only** with an explicit *naskh* report in the retrieved sources—never infer it.
+   - **`Tarjīḥ`:** For true *taḍādd*, weigh *isnād* tier, *siyāq*, and *lughah*.
+
+**Failure Mode Prevented:**
+Prevents long *asānīd* from truncating downstream scholarly caveats/exceptions under token limits, stops *Tābiʿī* *ijtihād* or *Isrāʾīliyyāt* from being cited as binding *tafsīr*, and blocks hallucinated *naskh* or false *tarjīḥ* when Salaf reports are complementary.
+
+### Line-Atomic FTS5 Indexing and Clitic-Expanded BM25-RRF
+
+**Technique:**
+1. **Line-atomic partitioning:** For dense *rijāl* and lexicon works (e.g., *Taqrīb al-Tahdhīb*), index individual `\n`-delimited entries—not whole pages—into a dedicated FTS5 table `(book_id UNINDEXED, page_id UNINDEXED, head_norm, entry_norm, entry_root)`, keeping `page_id` solely for locator hydration.
+2. **Headword & clitic-root expansion:** Store each entry's opening 1–4 tokens (lemma/narrator) in `head_norm` and ISRI light-stemmed roots in `entry_root`. Expand each query token `t` into:
+   `(head_norm:(t_vars) OR entry_norm:(t_vars) OR entry_root:stem(t))`
+   where `t_vars` strips/prepends Arabic proclitics (`ال، و، ف، ب، ك، ل، وال، بال، لل`).
+3. **Weighted BM25 + RRF:** Rank FTS5 hits with `bm25(fts_entries, 0, 0, 8.0, 2.0, 1.0)` so `head_norm` outranks body mentions, then fuse top-50 FTS5 and vector results via Reciprocal Rank Fusion (`1 / (60 + rank)`), weighting FTS5 `2x` on dictionary shelves.
+
+**Failure Mode Prevented:**
+Prevents vector search from burying 1-line entries inside multi-entry pages, stops page-level FTS5 `AND`/`NEAR` queries from pairing one narrator's name with another's grading on the same page, and recovers matches hidden by attached Arabic proclitics (e.g., `بالسند` vs. `السند`).
+
+### Immutable Turn-Scoped Keys (`[T#-S#]`) and Verbatim Carryover Hydration
+
+Reusing turn-local `[S1]` IDs across SQLite chat turns causes slot collisions in `verifier.py`, while feeding raw prior assistant prose induces telephone-game drift where legal caveats (*quyūd*) and locators silently decay.
+
+**Technique:**
+1. **Immutable Keys:** Store every retrieved chunk in a SQLite `turn_evidence` table `(chat_id, turn_id, slot)` and assign turn-scoped keys (`[T1-S1]`, `[T2-S1]`).
+2. **Topic-Shift & Carryover Gate:** On Turn $N$, `gemini-3.5-flash-lite` outputs `TOPIC_SHIFT: true|false` and `CARRYOVER_KEYS: [...]`. When `TOPIC_SHIFT` is `true`, evict all prior `T#` chunks from active context.
+3. **Verbatim Re-Hydration:** Re-inject the exact SQLite `text_verbatim`, `hamesh_verbatim`, `[RAW_LOCATOR]`, and lane tag for `CARRYOVER_KEYS`, while compressing prior assistant turns in history to `[User Question + Cited T#-S# Keys]` (stripping prose summaries).
+4. **Prompt Rule:** *"Reason only from active `[T#-S#]` evidence blocks; never treat prior assistant paraphrases as authoritative quotes or rulings."*
+5. **Verifier Check:** Resolve `[T#-S#]` in `verifier.py` strictly against `Turn_N ∪ CARRYOVER_KEYS`.
+
+**Failure Mode Prevented:** Eliminates cross-turn `[S#]` misattribution, stale-madhhab or ruling bleed after topic pivots, and cumulative paraphrase hallucination across multi-turn follow-ups.
+
+### Vision-Prior Firewall & Boundary-Diff Auditing for Image Claims
+
+**Technique:** Enforce a two-stage vision-to-RAG pipeline for uploaded screenshots and clips:
+1. **Literal-OCR Extraction (No Auto-Repair):** Prompt the vision model with a strict schema: *"Transcribe only clearly visible Arabic characters. Replace blurry, occluded, or edge-cropped words with `[?]`. Never complete truncated lines from memory. Separately extract visual tamper/crop cues (font/compression shifts, baseline breaks, mid-sentence cuts) and isolate user-added captions, English translations, and claimed book/page citations into `claimed_metadata`."*
+2. **Anchor-Only FTS5 Retrieval:** Strip `claimed_metadata` (which often reflects non-Shamela editions or spoofed citations) and query Al-Bahith’s FTS5 index exclusively using clean, `[?]`-free 3–4-word Arabic n-grams from the literal body.
+3. **Window Boundary Diff:** Retrieve the matched Shamela page plus a ±200-word window and run deterministic token-span alignment against the literal transcription to flag cropped conditions/exceptions, stitched non-adjacent sentences, or English translation drift before generating the answer.
+
+**Failure Mode Prevented:** Stops vision-language models from silently "healing" blurry, truncated, or Photoshopped screenshots using memorized canonical texts, while catching edition-number mismatches, spliced quotes, and distorted social-media translations.
+
+### Narrator-Edge Triplet Anchoring & Conditional *Jarḥ* Binding
+
+**Technique / Rule:**
+Before querying NB 10 (*Tahdhīb al-Kamāl*, *Mīzān*, *Taqrīb*) for any narrator surfaced by `dorar.net` or NB 02, extract each chain link as a **4-field edge tuple**: `(Target_Rāwī, Immediate_Shaykh, Immediate_Tilmīdh, Ṣīghat_al-Adāʾ)`. Enforce this planner/prompt rule:
+> *Never query or grade a narrator by bare name. Confirm an NB 10 biography match only when both `Immediate_Shaykh` and `Immediate_Tilmīdh` appear in that entry’s teacher/student lists. Grade the **edge**—not merely the narrator—along four conditional axes: (1) `Jarḥ/Taʿdīl Muqayyad` (reliability specific to that shaykh or locale), (2) `Tadlīs` + `ʿAnʿanah` (non-explicit transmission), (3) `Ṭabaqah/Inqiṭāʿ` gap, and (4) `Ikhtilāṭ` timing. Cross-check flagged edges against NB 02 (`ʿIlal`) and NB 03 (`Shurūḥ` *mutābaʿāt* notes) to verify whether a defect is confined to that `ṭarīq` or reflects a cross-route `matn` `shudhūdh`.*
+
+**Failure Mode Prevented:**
+Prevents **homonym collisions** (*al-muttafiq wa-l-muftariq*) in NB 10 and eliminates **false-clean `Taqrīb` passes**, where an LLM clears an *isnād* because every narrator is *thiqah* individually while missing shaykh-specific weakness, hidden *tadlīs*, or misclassifying a route-specific *ʿillah* as a *matn* defect.
