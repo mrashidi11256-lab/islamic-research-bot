@@ -1442,3 +1442,74 @@ Before querying NB 10 (*Tahdhīb al-Kamāl*, *Mīzān*, *Taqrīb*) for any narra
 
 **Failure Mode Prevented:**
 Prevents **homonym collisions** (*al-muttafiq wa-l-muftariq*) in NB 10 and eliminates **false-clean `Taqrīb` passes**, where an LLM clears an *isnād* because every narrator is *thiqah* individually while missing shaykh-specific weakness, hidden *tadlīs*, or misclassifying a route-specific *ʿillah* as a *matn* defect.
+
+## Run: 2027-01-02
+
+### Ordered Taʿāruḍ Resolution Gate & Chronology-Locked Naskh
+
+**Technique & Prompt/Verifier Rule:**
+When two retrieved texts or *āthār* appear to conflict, enforce a strict three-stage resolution ladder in the synthesis prompt (`[1. JAMʿ] → [2. NASKH] → [3. TARJĪḤ]`) backed by a deterministic regex/span check in `verifier.py`:
+1. **Copy-paste prompt rule:** *"Never claim abrogation (`naskh`) or reject a text (`tarjīḥ`) if reconciliation (`jamʿ` via `takhṣīṣ`, `taqyīd`, or differing contexts) is documented in the sources. You may output `naskh` ONLY if a retrieved `[S#]` snippet explicitly states chronological posteriority (`متأخر` / `بعده`) or an explicit scholar verdict (`نسخ` / `منسوخ`). Otherwise, record `NASKH: UNPROVEN` and proceed to `TARJĪḤ` stating the exact `murajjiḥ` (e.g., stronger *isnād* or *qawl al-ṣaḥābī* corroboration). Reserve the final bullet exclusively for retrieved `shurūṭ/mustathnayāt` caveats so token truncation never drops them."*
+2. **Verifier check:** If prose asserts `نَسَخَ` / `منسوخ` / `abrogated`, verify the cited `[S#]` contains a matching Arabic *naskh*/chronology witness; otherwise reject and trigger regeneration.
+
+**Failure Mode Prevented:**
+Prevents LLMs from hallucinating chronological abrogation (`naskh`) from mere apparent contradiction, skipping valid *jamʿ*, or clipping reconciling *qayd*/exception clauses under tight token budgets.
+
+### Tiered FTS5 Column Weighting (`head`/`surf`/`root`) with *Iʿlāl* & Span-Density Reranking
+
+Clitic stripping alone misses Arabic hollow/defective roots (*iʿlāl*: `صام`/`صيام` vs. `صوم`, `قضى`/`أقضية`) and broken plurals (`مسألة`/`مسائل`), while standard page-level `bm25()` buries 1-line *rijāl* or lexicon entries because surrounding unrelated lines inflate document length (`dl`).
+
+**Technique:**
+1. **3-Column FTS5 Table:** Normalize `أ/إ/آ→ا`, `ى→ي`, `ة→ه`, and strip *tashkīl*/*taṭwīl* into three columns:
+   - `head_norm`: section headers plus the first 4 tokens after any newline or entry delimiter (isolating *Taqrīb* head-names and lexicon lemmata).
+   - `surf_norm`: full normalized page text.
+   - `root_norm`: offline root tokens (`ISRI`/`CAMeL` stemmer + static *iʿlāl*/broken-plural map normalizing `باع/مبيع→بيع`, `أقضية/قضى→قضي`, `أئمة→أمم`).
+2. **Weighted `bm25()` Retrieval:** Run `MATCH 'head_norm:(Q) OR surf_norm:(Q) OR root_norm:(R)' ORDER BY bm25(pages_fts, 12.0, 4.0, 1.0) ASC` so headword and exact surface hits strictly outrank noisy root-only expansions.
+3. **Min-Span Reranker:** Re-score the top 100 FTS5 hits in Python by minimum character span containing all query terms (`≤120` chars = high boost), eliminating page-length penalties on dense multi-entry dictionary and *tarājim* pages.
+
+### Asymmetric History Replay with Manāṭ-Invalidation Tombstones
+
+In FastAPI, decouple conversational memory from prior AI conclusions using a SQLite `turn_evidence` table (`turn_id, ref_key, shelf_id, lane, book_id, page_id, manat_json`) alongside raw messages. On every follow-up, instruct the `gemini-3.5-flash-lite` planner to classify the turn transition before retrieval:
+- `EXTEND`: identical question, conditions (*manāṭ*), and shelf/lane.
+- `CONDITION_MUTATION`: user alters a legal parameter (e.g., *safar*, coercion, ignorance, or switching from `CONTEMPORARY_LANE` to `MUTAMAD_LANE`).
+- `TOPIC_SHIFT`: unrelated issue or shelf change.
+
+When building the prompt payload for `CONDITION_MUTATION` or `TOPIC_SHIFT`, strip prior assistant prose rulings from the message history—replacing them with `[PRIOR_HUKM_TOMBSTONED: condition/topic changed]`—and hydrate **only** `turn_evidence` raw `text_verbatim` rows matching the new `shelf_id`/`lane` (dropping `TOPIC_SHIFT` rows entirely). Update `verifier.py` to reject any `[T#-S#]` citation from a tombstoned turn or mismatched lane.
+
+**Prevents:** Cross-turn verdict inertia and *manāṭ* bleed—where the model anchors on its own Turn-1 synthesized ruling after the user introduces a disqualifying *māniʿ* or shifts lanes—forcing fresh primary-text re-derivation while preserving verified Shamela provenance on true `EXTEND` follow-ups.
+
+### Dotless Rasm-Skeleton (*Iʿjām*-Stripped) FTS5 Recovery for Screenshot OCR
+
+**Technique:**
+Add a lightweight dotless *rasm* FTS5 column (or normalized shadow index) alongside your existing `text_verbatim` index by collapsing diacritical dots (*iʿjām*) in addition to hamzas and *tashkīl*: `ب/ت/ث/ن/ي → ٮ`, `ج/ح/خ → ح`, `د/ذ → د`, `ر/ز → ر`, `س/ش → س`, `ص/ض → ص`, `ط/ظ → ط`, `ع/غ → ع`, `ف/ق → ڡ`.
+
+In Al-Bahith’s vision-to-RAG pipeline, whenever a screenshot’s VLM transcription yields zero exact FTS5 hits (or fails inside a claimed book), automatically fall back to a dotless `NEAR()` query using 3–4 rare tokens (`length ≥ 4`), scoped first to the claimed `book_id` and then shelf-wide. Retrieve the top candidate pages via `read_book_page`, then run a character-level diff between the screenshot OCR string and the primary Shamela `text_verbatim` + `hamesh_verbatim` (plus ±1 page context).
+
+**Failure Mode Prevented:**
+JPEG compression, watermarks, and stylized social-media fonts routinely cause vision models to misread dotted homographs (`ت/ث/ن`, `ج/خ`, `ف/ق`), breaking exact FTS5 matching and triggering false “unverified/absent” outputs or unnecessary web fallbacks. Dotless *rasm* recovery locks onto the exact Shamela page despite OCR dot errors—while exposing deliberate single-dot tampering or cropped *istidrāk* clauses via verbatim diff.
+
+### Three-Slot Defect-Class Router for `dorar.net`, NB 02/03 & NB 10
+
+Before querying NB 10 (*Rijāl*), classify every defect signal from `dorar.net`, NB 02 (*ʿIlal*), and NB 03 (*Shurūḥ*) into three non-substitutable slots enforced via prompt routing and `verifier.py`:
+
+1. **`RIJĀL_ḌABṬ`** (narrator integrity/precision): Query NB 10 (*Taqrīb*, *Mīzān*, *al-Jarḥ wal-Taʿdīl*) with narrow `[ism + nasab + ṭabaqah]` identifiers.
+2. **`ITTIṢĀL_SAMĀʿ`** (*irsāl*, *inqiṭāʿ*, *tadlīs*, *ʿanʿanah*): Block resolution via *Taqrīb* reliability labels alone; query *Tahdhīb al-Kamāl* (`روى عن / عنه`, death dates) in NB 10 for teacher–student *liqāʾ*, and NB 02 *ʿIlal* for explicit *taḥdīth* (*ḥaddathanā*) across parallel *ṭuruq*.
+3. **`ṬURUQ_ʿILLAH`** (*shudhūdh*, *idrāj*, *iḍṭirāb*, *waqf/rafʿ* conflict, *tafarrud* of a *thiqah*): Quarantine from NB 10 *taʿdīl* overrides; resolve solely via NB 02 *ʿIlal*, NB 03 *Shurūḥ*, and `dorar.net` parallel *ṭuruq*.
+
+**Copy-Paste Rule (`verifier.py` + prompt):** If `dorar.net` or NB 02/03 records an `ITTIṢĀL_SAMĀʿ` or `ṬURUQ_ʿILLAH` defect, reject any synthesis upgrading the hadith solely from NB 10 `ثقة / صدوق` grades (`"رجاله ثقات"` cannot overturn *tadlīs*, *irsāl*, or *shudhūdh*).
+
+**Failure Mode Prevented:** Prevents NB 10 *taʿdīl* lookups from masking broken transmission links (*inqiṭāʿ/tadlīs*) or *matn*/recension defects (*shudhūdh/idrāj*) established in NB 02, NB 03, and `dorar.net`.
+
+### Five-Stratum Hanbali Lineage Tagging & NB 05/06 Anchor Routing
+
+Tag Shelf 03/08 books in SQLite (`hanbali_stratum` column) and enforce this copy-paste synthesis rule across Al-Bahith and NotebookLM:
+
+1. **Query NB 05’s cached `00` anchor first** for any Hanbali question; **query NB 06’s `00` anchor only** to trace raw *Masāʾil* or contrast early *Salaf*/*madhāhib* positions.
+2. **Tag every retrieved Hanbali claim into five non-interchangeable strata:**
+   - `[H1: Masāʾil]` (NB 06 / Shelf 08): Aḥmad’s raw *riwāyah* from a specific transmitter—never state as *the* madhhab.
+   - `[H2: Mughnī-Tarjīḥ]` (Ibn Qudāmah): Comparative *dalīl*-based preference; distinguish from *al-Muqniʿ*’s unresolved *riwāyāt*.
+   - `[H3: Tanqīḥ]` (*al-Inṣāf* / *al-Tanqīḥ*): al-Mardāwī’s settlement of `[H1–H2]` (*al-madhhab* vs. *rājiḥ*).
+   - `[H4: Late Muʿtamad]` (*al-Muntahā* > *al-Iqnāʿ*, verified via *Daqāʾiq*/*Maṭālib*): Binding late madhhab verdict.
+   - `[H5: Ikhtiyārāt]` (Ibn Taymiyyah): Independent *tarjīḥ*; must be rendered in a separate `Ikhtiyār` clause.
+
+**Failure Mode Prevented:** Stops the model from presenting an isolated NB 06 *Masāʾil* narration, Ibn Qudāmah’s comparative *dalīl* preference in *al-Mughnī*, or Ibn Taymiyyah’s *ikhtiyār* as the settled `[H4]` Hanbali *muʿtamad*, while preserving NB 05 vs. NB 06 provenance via the `00` anchor indices.
